@@ -1,151 +1,106 @@
-// audio.js — every sound is synthesised live with WebAudio: no audio files, no
-// network. Kick thump, tackle thud, referee whistle, UI clicks and a crowd that
-// swells into a cheer when the ball crosses the line.
+// audio.js — WebAudio synthesized SFX: whistle, kick, crowd bed, goal cheer.
+// Everything is generated in code; no audio files, no network.
+window.SG = window.SG || {};
 
-export class SoundBank {
-  constructor() {
-    this.ctx = null;
-    this.muted = false;
-    this.crowdGain = null;
-    this.crowdSrc = null;
-  }
+SG.Audio = (function () {
+  var ctx = null, master = null, crowdGain = null;
 
-  // Must be called from a user gesture at least once; browsers block audio before it.
-  unlock() {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
-      return;
-    }
+  function init() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AC();
-      this.startCrowdBed();
-    } catch {
-      this.ctx = null;
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+    } catch (e) { return; }
+    master = ctx.createGain();
+    master.gain.value = 0.5;
+    master.connect(ctx.destination);
+
+    // Crowd bed: looped brown-ish noise through a lowpass.
+    var len = 2 * ctx.sampleRate;
+    var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    var last = 0;
+    for (var i = 0; i < len; i++) {
+      var w = Math.random() * 2 - 1;
+      last = (last + 0.03 * w) / 1.03;
+      d[i] = last * 3.4;
     }
-  }
-
-  toggleMute() {
-    this.muted = !this.muted;
-    if (this.crowdGain) this.crowdGain.gain.value = this.muted ? 0 : 0.05;
-    return this.muted;
-  }
-
-  // A looped, filtered noise bed: the murmur of the crowd, always under the game.
-  startCrowdBed() {
-    const ctx = this.ctx;
-    const len = ctx.sampleRate * 2;
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = 480;
-    filter.Q.value = 0.6;
-    const gain = ctx.createGain();
-    gain.gain.value = this.muted ? 0 : 0.05;
-    src.connect(filter).connect(gain).connect(ctx.destination);
+    var src = ctx.createBufferSource();
+    src.buffer = buf; src.loop = true;
+    var f = ctx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 850;
+    crowdGain = ctx.createGain();
+    crowdGain.gain.value = 0.045;
+    src.connect(f); f.connect(crowdGain); crowdGain.connect(master);
     src.start();
-    this.crowdSrc = src;
-    this.crowdGain = gain;
   }
 
-  // The crowd erupts: the bed swells, then settles back to a murmur.
-  goalCheer() {
-    if (!this.ctx || this.muted) return;
-    const t = this.ctx.currentTime;
-    this.crowdGain.gain.cancelScheduledValues(t);
-    this.crowdGain.gain.setValueAtTime(this.crowdGain.gain.value, t);
-    this.crowdGain.gain.linearRampToValueAtTime(0.5, t + 0.25);
-    this.crowdGain.gain.exponentialRampToValueAtTime(0.06, t + 3.2);
-    // A rising whistle of delight: two detuned triangles gliding up.
-    for (const [f0, f1] of [[620, 940], [740, 1180]]) {
-      const o = this.ctx.createOscillator();
-      o.type = 'triangle';
-      o.frequency.setValueAtTime(f0, t);
-      o.frequency.exponentialRampToValueAtTime(f1, t + 0.9);
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.12, t + 0.15);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
-      o.connect(g).connect(this.ctx.destination);
-      o.start(t);
-      o.stop(t + 1.5);
-    }
-  }
-
-  // Boot on ball: a low sine thump, harder with more power.
-  kick(power) {
-    if (!this.ctx || this.muted) return;
-    const t = this.ctx.currentTime;
-    const o = this.ctx.createOscillator();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(150 + power * 60, t);
-    o.frequency.exponentialRampToValueAtTime(48, t + 0.12);
-    const g = this.ctx.createGain();
+  function tone(freq, delay, dur, type, vol, slideTo) {
+    if (!ctx) return;
+    var t = ctx.currentTime + (delay || 0);
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.25 + power * 0.45, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-    o.connect(g).connect(this.ctx.destination);
-    o.start(t);
-    o.stop(t + 0.18);
+    g.gain.exponentialRampToValueAtTime(vol || 0.2, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.05);
   }
 
-  // Shoulder contact: a short filtered noise thud.
-  thud() {
-    if (!this.ctx || this.muted) return;
-    const t = this.ctx.currentTime;
-    const len = Math.floor(this.ctx.sampleRate * 0.09);
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    const f = this.ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 320;
-    const g = this.ctx.createGain();
-    g.gain.value = 0.5;
-    src.connect(f).connect(g).connect(this.ctx.destination);
-    src.start(t);
+  function noiseBurst(delay, dur, freq, vol) {
+    if (!ctx) return;
+    var t = ctx.currentTime + (delay || 0);
+    var len = Math.max(1, (dur * ctx.sampleRate) | 0);
+    var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var s = ctx.createBufferSource(); s.buffer = buf;
+    var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq || 500;
+    var g = ctx.createGain(); g.gain.value = vol || 0.4;
+    s.connect(f); f.connect(g); g.connect(master);
+    s.start(t);
   }
 
-  // Referee whistle: `blasts` short peeps (1 = restart, 3 = full-time).
-  whistle(blasts) {
-    if (!this.ctx || this.muted) return;
-    const t0 = this.ctx.currentTime;
-    for (let b = 0; b < blasts; b++) {
-      const t = t0 + b * 0.32;
-      const o = this.ctx.createOscillator();
-      o.type = 'square';
-      o.frequency.setValueAtTime(2350, t);
-      o.frequency.setValueAtTime(2150, t + 0.08);
-      o.frequency.setValueAtTime(2350, t + 0.16);
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.09, t + 0.02);
-      g.gain.setValueAtTime(0.09, t + 0.22);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-      o.connect(g).connect(this.ctx.destination);
-      o.start(t);
-      o.stop(t + 0.3);
+  function whistle(times) {
+    if (!ctx) return;
+    for (var i = 0; i < (times || 1); i++) {
+      tone(2350, i * 0.28, 0.2, 'square', 0.06);
+      tone(2480, i * 0.28, 0.2, 'square', 0.045);
     }
   }
 
-  click() {
-    if (!this.ctx || this.muted) return;
-    const t = this.ctx.currentTime;
-    const o = this.ctx.createOscillator();
-    o.type = 'triangle';
-    o.frequency.value = 880;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.12, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
-    o.connect(g).connect(this.ctx.destination);
-    o.start(t);
-    o.stop(t + 0.08);
+  function kick(power) {
+    noiseBurst(0, 0.09, 420, 0.25 + 0.45 * (power || 0.5));
+    tone(95, 0, 0.1, 'sine', 0.3, 45);
   }
-}
+
+  function bounce() { noiseBurst(0, 0.05, 300, 0.12); }
+
+  function cheer() {
+    if (!ctx || !crowdGain) return;
+    var t = ctx.currentTime;
+    crowdGain.gain.cancelScheduledValues(t);
+    crowdGain.gain.setValueAtTime(crowdGain.gain.value, t);
+    crowdGain.gain.exponentialRampToValueAtTime(0.5, t + 0.15);
+    crowdGain.gain.exponentialRampToValueAtTime(0.06, t + 3.4);
+    tone(523, 0, 0.16, 'triangle', 0.12);
+    tone(659, 0.13, 0.16, 'triangle', 0.12);
+    tone(784, 0.26, 0.3, 'triangle', 0.14);
+  }
+
+  function groan() {
+    if (!ctx || !crowdGain) return;
+    var t = ctx.currentTime;
+    crowdGain.gain.cancelScheduledValues(t);
+    crowdGain.gain.setValueAtTime(crowdGain.gain.value, t);
+    crowdGain.gain.exponentialRampToValueAtTime(0.16, t + 0.1);
+    crowdGain.gain.exponentialRampToValueAtTime(0.05, t + 1.4);
+  }
+
+  function uiClick() { tone(880, 0, 0.06, 'triangle', 0.1); }
+
+  return { init: init, whistle: whistle, kick: kick, bounce: bounce, cheer: cheer, groan: groan, uiClick: uiClick };
+})();

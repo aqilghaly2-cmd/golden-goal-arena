@@ -4,43 +4,53 @@
 [![rank](https://make.fun/badge/best-soccer-game-20261207-1600/aqilghaly2-cmd/golden-goal-arena/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
 [![reward](https://make.fun/badge/best-soccer-game-20261207-1600/aqilghaly2-cmd/golden-goal-arena/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
 
-A complete 7-a-side football game that plays offline in a desktop browser — built
-for the [make.fun Best Soccer Game bounty](https://make.fun/bounty/best-soccer-game-20261207-1600).
+A complete 7-a-side football game in real 3D that plays offline in a desktop
+browser — built for the [make.fun Best Soccer Game bounty](https://make.fun/bounty/best-soccer-game-20261207-1600).
 
-**Golden Arrows vs Harbour Blues, under the lights.** Pass, press, sprint and shoot
-your way through a full 90-minute match (played in 3 real minutes): a striped pitch
-with full markings, two netted goals, a living crowd that erupts on every goal,
-confetti, a GOAL banner, and a full-time screen with the result and match stats.
+**Golden Goal Arena 3D — PES-style presentation, PS1 soul.** A broadcast side
+camera, a TV scorebug and live Indonesian commentary wrap a low-poly 3D match:
+striped pitch with full markings, netted goals, a textured ball that rolls and
+spins, two kits of animated 3D footballers, tiered stands with a bouncing crowd
+that erupts on every goal, confetti, floodlights and shadows. Under the retro
+look sits a full match engine: fouls with yellow and red cards, offsides flagged
+by the linesman, throw-ins, corners, goal kicks, substitutions from the bench —
+and a full-time screen with the result and match stats.
 
 ## How to play
 
 Open `game/index.html` in a desktop browser (or serve `game/` with any static
-server) — no build step, no network, no files outside `game/`.
+server) — no build step, no network, no files outside `game/`. The only library
+is three.js, vendored minified in `game/vendor/`; every texture is generated in
+code at runtime.
 
 | Input | Action |
 |---|---|
-| WASD / Arrows | Move your player (ringed, named) |
-| Mouse | Aim passes and shots |
-| Z or Click | Ground pass to a teammate |
-| Hold X, release | Charge a shot — the higher the power, the harder and higher it flies |
+| WASD / Arrow keys | Move your player (ringed) |
+| J | Ground pass |
+| K | Through pass |
+| Hold L, release | Charge a shot — the longer the hold, the harder it flies |
+| I | Tackle (mind the referee — mistimed tackles draw cards) |
 | SHIFT | Sprint (drains the stamina gauge) |
-| C | Shoulder press / tackle to win the ball |
-| M | Mute · P pause · Enter kick off / rematch |
-
-The nearest Arrow takes over automatically when the ball changes hands. Teammates
-hold formation, make runs in behind and offer passing lanes; the Blues press, pass
-and shoot, and sharpen as the clock runs. Goalkeepers hold their line and rush
-close shots.
+| Q | Switch your active player |
+| B | Substitution menu — swap a starter for a bench player (max 3) |
 
 ## What is in the game
 
-- **A complete match:** kick-off countdown, 90-minute clock, goals with
-  celebrations, restarts, and a full-time whistle with shots, possession and scorers.
-- **Feel:** travelling ground passes, rising shots with a height axis and motion
-  trail, tackles that knock the ball loose, sprinting on a stamina gauge.
-- **Polish:** an animated crowd of 1,200 that bounces, waves and erupts on goals,
-  confetti, a GOAL banner, ad boards, floodlight glow — and every sound
-  (kick thump, whistle, crowd swell, UI clicks) synthesised live with WebAudio.
+- **A complete match:** kick-off, two halves on a match clock, half-time and
+  full-time screens, and a stats table (shots, possession, corners, offsides,
+  fouls, cards, substitutions).
+- **A living rulebook:** fouls roll severity-based yellow/red cards; a second
+  yellow means red, the player walks to the tunnel and his team plays a man
+  down. Offsides are checked and flagged, and balls out of play restart as
+  throw-ins, corners or goal kicks.
+- **A bench that matters:** three substitutes per side; the CPU manager freshens
+  his team late in the match, and tired legs show in the sprint gauge.
+- **A commentator:** a live Indonesian commentary feed narrates chances, fouls,
+  cards, offsides, goals and substitutions as they happen.
+- **Feel:** travelling passes, charged shots, a diving keeper, tackles that
+  spill the ball loose, a GOAL banner with confetti while the crowd bounces —
+  and every sound (whistle, kick thump, crowd bed, goal cheer) synthesised live
+  with WebAudio.
 - **Original:** our own teams, players, kits, stadium and sounds — nothing copied
   from any commercial game.
 
@@ -50,24 +60,22 @@ Each file does one job, named for it:
 
 ```
 game/
-  index.html        the page: canvas + module entry
+  index.html        the page: HUD, overlays (menu / subs / full-time), wiring
+  vendor/
+    three.min.js    three.js r128, vendored minified (not our source)
   src/
-    main.js         boot + game loop + human input
-    pitch.js        pitch markings, stadium, crowd, goals, confetti
-    teams.js        squads, kits, formations
-    players.js      player movement, stamina, tackling, drawing
-    ball.js         ball physics, rising shots, motion trail
-    controls.js     keyboard + mouse
-    ai.js           team AI: formation, pressing, carrier decisions, GK
-    match.js        clock, score, kick-offs, goals, restarts, stats
-    hud.js          scoreboard, stamina/power meters, banners, menus
+    main.js         renderer, broadcast camera, game loop
+    pitch.js        striped pitch, lines, netted goals, stands, crowd, confetti
+    players.js      low-poly footballers, referee, flag linesman, animation
+    ball.js         pentagon-textured ball, roll / spin / gravity physics
+    ai.js           formation sliding, pressing, carrier decisions
+    match.js        match engine: possession, clock, halves, events, cards,
+                    substitutions, stats
+    events.js       offside check, out-of-bounds rulings, card decisions
+    hud.js          scorebug, banners, commentary feed, subs panel, stats table
+    commentary.js   randomised Indonesian commentary lines per event
     audio.js        synthesised sound effects (WebAudio, no audio files)
-    shots.js        deterministic ?shot= staging for screenshots
 ```
-
-Screenshot states are staged deterministically: `?shot=play` (mid-match attack),
-`?shot=goal` (celebration), `?shot=menu` (title screen), `?shot=end` (full-time).
-Add `&seed=1` for the fixed crowd seed. `?autoplay=1` lets the AI run both teams.
 
 ## Handing it in
 

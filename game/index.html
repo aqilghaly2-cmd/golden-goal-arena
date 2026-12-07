@@ -1,28 +1,158 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Golden Goal Arena — 7-a-side football</title>
+<title>GOLDEN GOAL ARENA 3D — PES-style PS1 Soccer</title>
 <style>
-  html, body {
-    margin: 0; padding: 0; height: 100%;
-    background: #0b1220;
-    display: flex; align-items: center; justify-content: center;
-    font-family: system-ui, -apple-system, sans-serif;
-  }
-  #game {
-    width: min(100vw, calc(100vh * 1.6));
-    height: min(100vh, calc(100vw / 1.6));
-    display: block;
-    background: #1e293b;
-    cursor: crosshair;
-    box-shadow: 0 0 60px rgba(0, 0, 0, 0.6);
-  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0a0f1a; font-family: Arial, Helvetica, sans-serif; }
+  #game { position:fixed; inset:0; }
+  canvas { display:block; }
+
+  /* ---------- Scorebug (PES TV style) ---------- */
+  #scorebug { position:fixed; top:14px; left:14px; display:flex; align-items:stretch; color:#fff;
+    font-weight:bold; font-style:italic; z-index:20; box-shadow:0 3px 10px rgba(0,0,0,.55); user-select:none; }
+  #scorebug .team { padding:7px 12px; font-size:17px; letter-spacing:.5px; }
+  #scorebug .you { background:#1256c9; }
+  #scorebug .cpu { background:#c9232e; }
+  #scorebug .sc { background:#101828; padding:7px 10px; font-size:17px; min-width:64px; text-align:center; }
+  #scorebug .clk { background:#f5f7fa; color:#101828; padding:7px 10px; font-size:16px; min-width:86px; text-align:center; font-style:normal; }
+  #scorebug .half { background:#ffb400; color:#101828; padding:7px 8px; font-size:13px; font-style:normal; }
+
+  /* ---------- Bars ---------- */
+  #stam-wrap { position:fixed; left:14px; bottom:52px; width:170px; z-index:20; color:#cfe3ff; font-size:11px; font-weight:bold; }
+  #stam-track { height:8px; background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.35); margin-top:3px; }
+  #stam-fill { height:100%; width:100%; background:#37d67a; }
+  #pow-wrap { position:fixed; left:50%; bottom:110px; transform:translateX(-50%); width:280px; z-index:20; display:none;
+    color:#fff; font-size:11px; font-weight:bold; text-align:center; }
+  #pow-track { height:12px; background:rgba(0,0,0,.5); border:1px solid #fff; margin-top:3px; }
+  #pow-fill { height:100%; width:0%; background:linear-gradient(90deg,#37d67a,#ffb400,#e33); }
+
+  /* ---------- Banner ---------- */
+  #banner { position:fixed; left:0; right:0; top:30%; text-align:center; z-index:30; pointer-events:none; opacity:0; transition:opacity .25s; }
+  #banner.show { opacity:1; }
+  #banner-title { display:inline-block; font-size:64px; font-weight:900; font-style:italic; color:#fff; letter-spacing:2px;
+    text-shadow:0 4px 0 rgba(0,0,0,.45), 0 0 26px rgba(0,0,0,.5); padding:6px 34px; background:rgba(10,16,28,.55); border-top:5px solid #ffb400; border-bottom:5px solid #ffb400; }
+  #banner-title.goal { color:#ffd21f; border-color:#ffd21f; }
+  #banner-title.red { color:#ff5347; border-color:#ff5347; }
+  #banner-title.yellow { color:#ffe93d; border-color:#ffe93d; }
+  #banner-title.info { color:#9fd0ff; border-color:#9fd0ff; font-size:40px; }
+  #banner-sub { margin-top:10px; font-size:22px; font-weight:bold; color:#fff; text-shadow:0 2px 6px #000; }
+
+  /* ---------- Commentary feed ---------- */
+  #feed-wrap { position:fixed; right:14px; bottom:14px; width:348px; z-index:20; background:rgba(8,12,22,.78);
+    border-left:4px solid #ffb400; padding:8px 10px; color:#e8eef7; }
+  #feed-head { font-size:11px; font-weight:bold; letter-spacing:2px; color:#ffb400; margin-bottom:5px; }
+  #feed { list-style:none; font-size:13px; line-height:1.45; max-height:118px; overflow:hidden; }
+  #feed li { padding:2px 0; border-bottom:1px solid rgba(255,255,255,.07); }
+  #feed li b { color:#ffd21f; font-style:italic; margin-right:5px; }
+  #feed li:first-child { color:#fff; }
+
+  /* ---------- Overlays ---------- */
+  .overlay { position:fixed; inset:0; background:rgba(5,8,15,.82); z-index:40; display:flex; align-items:center; justify-content:center; }
+  .panel { background:#101828; border:2px solid #ffb400; color:#eef3fa; padding:28px 34px; max-width:640px; width:92%; box-shadow:0 12px 50px rgba(0,0,0,.7); }
+  .panel h1 { font-style:italic; font-size:34px; color:#ffd21f; letter-spacing:1px; margin-bottom:4px; }
+  .panel h2 { font-style:italic; font-size:24px; color:#ffd21f; margin-bottom:12px; }
+  .panel p { font-size:14px; line-height:1.55; color:#c6d3e6; }
+  .panel .keys { margin:14px 0; font-size:13.5px; line-height:1.9; color:#e8eef7; }
+  .panel .keys b { display:inline-block; background:#1d2a44; border:1px solid #3d5580; border-radius:4px; padding:0 8px; margin-right:6px; color:#fff; font-size:12.5px; }
+  .btn { display:inline-block; background:#ffb400; color:#101828; font-weight:900; font-style:italic; font-size:17px;
+    padding:11px 30px; border:none; cursor:pointer; margin-top:14px; letter-spacing:.5px; }
+  .btn:hover { background:#ffd21f; }
+  .btn.ghost { background:#1d2a44; color:#e8eef7; border:1px solid #3d5580; }
+  table.stats { width:100%; border-collapse:collapse; margin-top:10px; font-size:14.5px; }
+  table.stats td, table.stats th { padding:6px 8px; border-bottom:1px solid #26334d; text-align:center; }
+  table.stats td:first-child, table.stats th:first-child { text-align:left; color:#c6d3e6; }
+  table.stats th { color:#ffd21f; font-style:italic; }
+  .ft-score { font-size:40px; font-weight:900; font-style:italic; text-align:center; color:#fff; margin:6px 0 2px; }
+  .ft-score span { color:#ffd21f; }
+
+  /* ---------- Subs ---------- */
+  #subs .cols { display:flex; gap:22px; margin-top:8px; }
+  #subs .col { flex:1; }
+  #subs .col h3 { font-size:13px; letter-spacing:1.5px; color:#9fd0ff; margin-bottom:7px; }
+  .plist { list-style:none; }
+  .plist li { padding:7px 9px; background:#182540; border:1px solid #26334d; margin-bottom:5px; cursor:pointer; font-size:13.5px; }
+  .plist li:hover { border-color:#ffb400; }
+  .plist li.sel { background:#3a2f00; border-color:#ffd21f; color:#ffd21f; }
+  .plist li .st { float:right; color:#8fa8c8; font-size:12px; }
+  .plist li .card-y { color:#ffe93d; font-weight:bold; }
+  #btn-subs-open { position:fixed; right:14px; top:14px; z-index:20; margin-top:0; font-size:13px; padding:8px 16px; }
+
+  #hint { position:fixed; left:14px; bottom:14px; z-index:15; color:rgba(255,255,255,.75); font-size:12px; text-shadow:0 1px 3px #000; }
+  #errlog, #fps { display:none; }
 </style>
 </head>
 <body>
-<canvas id="game" width="1280" height="800"></canvas>
-<script type="module" src="./src/main.js"></script>
+<div id="game"></div>
+
+<div id="scorebug">
+  <div class="team you">YOU</div><div class="sc" id="sb-score">0 - 0</div><div class="team cpu">CPU</div>
+  <div class="clk" id="sb-clock">00:00</div><div class="half" id="sb-half">1ST</div>
+</div>
+<button class="btn" id="btn-subs-open">⇄ GANTI PEMAIN (B)</button>
+
+<div id="stam-wrap">STAMINA<div id="stam-track"><div id="stam-fill"></div></div></div>
+<div id="pow-wrap">POWER TEMBAKAN<div id="pow-track"><div id="pow-fill"></div></div></div>
+
+<div id="banner"><div id="banner-title">GOAL!</div><div id="banner-sub"></div></div>
+
+<div id="feed-wrap"><div id="feed-head">🎙 KOMENTAR LANGSUNG</div><ul id="feed"></ul></div>
+<div id="hint">Gerak: WASD / Panah &nbsp;•&nbsp; Oper: J &nbsp;•&nbsp; Terobosan: K &nbsp;•&nbsp; Tembak (tahan): L &nbsp;•&nbsp; Tekel: I &nbsp;•&nbsp; Sprint: SHIFT &nbsp;•&nbsp; Ganti pemain aktif: Q</div>
+
+<div class="overlay" id="menu">
+  <div class="panel">
+    <h1>GOLDEN GOAL ARENA 3D</h1>
+    <p>Sepak bola gaya <b>PES</b> dengan grafis retro <b>PS1</b> — low-poly, kamera siaran TV, komentator langsung berbahasa Indonesia. Kendalikan tim biru (YOU) melawan CPU merah dalam laga 7 lawan 7, dua babak.</p>
+    <div class="keys">
+      <div><b>WASD / ←↑↓→</b> Gerak &nbsp; <b>SHIFT</b> Sprint (stamina terkuras)</div>
+      <div><b>J</b> Oper bola &nbsp; <b>K</b> Operan terobosan &nbsp; <b>L (tahan)</b> Tembak berdaya</div>
+      <div><b>I</b> Tekel &nbsp; <b>Q</b> Ganti pemain aktif &nbsp; <b>B</b> Menu pergantian pemain</div>
+    </div>
+    <p>Hati-hati tekel dari belakang — wasit bisa mengeluarkan <b style="color:#ffe93d">kartu kuning</b> dan <b style="color:#ff5347">kartu merah</b>! Perhatikan juga jebakan offside, sepak pojok, dan lemparan ke dalam.</p>
+    <button class="btn" id="btn-start">▶ KICK-OFF!</button>
+  </div>
+</div>
+
+<div class="overlay" id="subs" style="display:none">
+  <div class="panel">
+    <h2>PERGANTIAN PEMAIN</h2>
+    <p id="subs-info">Klik pemain di lapangan, lalu klik pemain cadangan untuk menggantikannya.</p>
+    <div class="cols">
+      <div class="col"><h3>DI LAPANGAN</h3><ul class="plist" id="subs-field"></ul></div>
+      <div class="col"><h3>CADANGAN</h3><ul class="plist" id="subs-bench"></ul></div>
+    </div>
+    <button class="btn ghost" id="btn-subs-close">KEMBALI KE LAPANGAN</button>
+  </div>
+</div>
+
+<div class="overlay" id="fulltime" style="display:none">
+  <div class="panel">
+    <h2 style="text-align:center">FULL TIME</h2>
+    <div class="ft-score">YOU <span id="ft-score">0 - 0</span> CPU</div>
+    <p id="ft-verdict" style="text-align:center"></p>
+    <table class="stats"><thead><tr><th>STATISTIK</th><th>YOU</th><th>CPU</th></tr></thead><tbody id="ft-body"></tbody></table>
+    <div style="text-align:center"><button class="btn" id="btn-again">↻ MAIN LAGI</button></div>
+  </div>
+</div>
+
+<div id="errlog"></div><div id="fps"></div>
+
+<script>
+  window.__errors = [];
+  window.addEventListener('error', function(e){ window.__errors.push(String(e.message || e.error)); });
+</script>
+<script src="vendor/three.min.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/commentary.js"></script>
+<script src="src/pitch.js"></script>
+<script src="src/players.js"></script>
+<script src="src/ball.js"></script>
+<script src="src/ai.js"></script>
+<script src="src/events.js"></script>
+<script src="src/hud.js"></script>
+<script src="src/match.js"></script>
+<script src="src/main.js"></script>
 </body>
 </html>

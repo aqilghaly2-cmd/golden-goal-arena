@@ -1,286 +1,251 @@
-// pitch.js — the arena itself: pitch markings, stadium, stands, crowd, goals, confetti.
-// Golden Goal Arena is drawn entirely with canvas primitives: striped grass, full
-// markings, two netted goals, ad boards and a living crowd that reacts to the match.
+// pitch.js — PS1-style low-poly stadium: striped pitch with painted lines,
+// goals with nets, tiered stands, an instanced bouncing crowd, floodlights,
+// and a confetti system for goal celebrations.
+window.SG = window.SG || {};
 
-export const VIEW = { w: 1280, h: 800 };
+SG.Pitch = (function () {
+  var FIELD_L = 68, FIELD_W = 44; // playing surface, metres (x by z)
+  var crowd = null, crowdBase = [], crowdPhase = [], crowdDummy = null;
+  var confetti = null, confettiData = [], confettiLife = 0;
+  var excitement = 0; // 0 idle .. 1 erupting
 
-export const PITCH = {
-  x: 100, y: 120, w: 1080, h: 560,
-  get cx() { return this.x + this.w / 2; },
-  get cy() { return this.y + this.h / 2; },
-  get right() { return this.x + this.w; },
-  get bottom() { return this.y + this.h; },
-};
-
-// Goal mouth: 120 px tall, 28 px deep, centred on the pitch's vertical middle.
-export const GOAL = { half: 60, depth: 28 };
-
-export const BOX = { penaltyDepth: 140, penaltyHalf: 150, sixDepth: 60, sixHalf: 90 };
-export const SPOT = { dist: 100, arcR: 90 };
-export const CENTRE_R = 85;
-
-export const BOARDS = [
-  'GOLDEN GOAL ARENA', 'TOP CORNER COLA', 'MAKE.FUN', 'SEPAK BOLA',
-  'GOLDEN GOAL ARENA', 'VOLT ENERGY', 'MAKE.FUN', 'ARROW SPORTS',
-];
-
-// Crowd dots are generated once per arena from a seed so screenshots are stable.
-export function makeCrowd(seed) {
-  let s = seed >>> 0 || 1;
-  const rnd = () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-  const dots = [];
-  const palette = ['#f87171', '#fbbf24', '#34d399', '#60a5fa', '#f472b6', '#e2e8f0', '#fb923c', '#a78bfa'];
-  const push = (x, y) => dots.push({
-    x, y, c: palette[Math.floor(rnd() * palette.length)],
-    phase: rnd() * Math.PI * 2, speed: 0.7 + rnd() * 1.1, size: 2.2 + rnd() * 2.2,
-  });
-  for (let i = 0; i < 520; i++) push(8 + rnd() * 1264, 8 + rnd() * 88);          // top stand
-  for (let i = 0; i < 520; i++) push(8 + rnd() * 1264, 704 + rnd() * 88);        // bottom stand
-  for (let i = 0; i < 90; i++) push(8 + rnd() * 56, 150 + rnd() * 500);          // left strip
-  for (let i = 0; i < 90; i++) push(1216 + rnd() * 56, 150 + rnd() * 500);       // right strip
-  return dots;
-}
-
-export function drawStadium(ctx, state, t) {
-  // Concrete bowl behind everything.
-  ctx.fillStyle = '#1e293b';
-  ctx.fillRect(0, 0, VIEW.w, VIEW.h);
-  // Stand tiers: darker bands with a light walkway line.
-  ctx.fillStyle = '#273449';
-  ctx.fillRect(0, 0, VIEW.w, 100);
-  ctx.fillRect(0, 700, VIEW.w, 100);
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(0, 96, VIEW.w, 4);
-  ctx.fillRect(0, 700, VIEW.w, 4);
-  // Floodlight glow in the corners.
-  const glow = (x, y) => {
-    const g = ctx.createRadialGradient(x, y, 4, x, y, 130);
-    g.addColorStop(0, 'rgba(255,244,190,0.55)');
-    g.addColorStop(1, 'rgba(255,244,190,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(x - 130, y - 130, 260, 260);
-  };
-  glow(60, 40); glow(1220, 40); glow(60, 760); glow(1220, 760);
-  drawCrowd(ctx, state, t);
-  drawBoards(ctx);
-}
-
-function drawCrowd(ctx, state, t) {
-  const excitement = state.crowdExcitement || 0; // 0 calm .. 1 erupting
-  const wave = state.crowdWave || 0;
-  for (const d of state.crowd) {
-    const bounce = excitement * (6 + 4 * Math.sin(t * 9 + d.phase));
-    const sway = Math.sin(t * d.speed + d.phase) * (0.6 + excitement * 1.6);
-    const waveLift = wave > 0 ? Math.max(0, 5 * Math.sin((d.x / VIEW.w) * Math.PI * 4 - wave * 6)) : 0;
-    ctx.fillStyle = d.c;
-    ctx.beginPath();
-    ctx.arc(d.x + sway, d.y - bounce - waveLift, d.size, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // A few raised arms / flags when the crowd erupts.
-  if (excitement > 0.45) {
-    ctx.strokeStyle = 'rgba(226,232,240,0.85)';
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 40; i++) {
-      const d = state.crowd[(i * 37) % state.crowd.length];
-      const lift = 6 + 5 * Math.sin(t * 11 + d.phase);
-      ctx.beginPath();
-      ctx.moveTo(d.x, d.y - 4);
-      ctx.lineTo(d.x + 3, d.y - 4 - lift);
-      ctx.stroke();
+  function grassTexture() {
+    var cw = 1024, ch = 692;
+    var c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    var g = c.getContext('2d');
+    var px = cw / 76, pz = ch / 52; // plane is 76 x 52, field centred
+    function X(x) { return (x + 38) * px; }
+    function Z(z) { return (z + 26) * pz; }
+    // mowing stripes along x
+    for (var i = 0; i < 19; i++) {
+      g.fillStyle = i % 2 ? '#37953d' : '#41a548';
+      g.fillRect(i * 4 * px, 0, 4 * px, ch);
     }
-  }
-}
-
-function drawBoards(ctx) {
-  ctx.save();
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(PITCH.x - 4, PITCH.y - 18, PITCH.w + 8, 16);
-  ctx.fillRect(PITCH.x - 4, PITCH.bottom + 2, PITCH.w + 8, 16);
-  ctx.font = 'bold 11px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const cols = ['#fbbf24', '#e2e8f0', '#60a5fa', '#f87171'];
-  for (let i = 0; i < 4; i++) {
-    const cx = PITCH.x + (PITCH.w / 4) * (i + 0.5);
-    ctx.fillStyle = cols[i];
-    ctx.fillText(BOARDS[i], cx, PITCH.y - 10);
-    ctx.fillStyle = cols[(i + 2) % 4];
-    ctx.fillText(BOARDS[i + 4], cx, PITCH.bottom + 10);
-  }
-  ctx.restore();
-}
-
-export function drawPitch(ctx) {
-  const { x, y, w, h } = PITCH;
-  // Striped grass.
-  const stripes = 12;
-  for (let i = 0; i < stripes; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#2fa14f' : '#2a8f47';
-    ctx.fillRect(x + (w / stripes) * i, y, w / stripes + 1, h);
-  }
-  // Soft centre light.
-  const sheen = ctx.createRadialGradient(PITCH.cx, PITCH.cy, 60, PITCH.cx, PITCH.cy, 620);
-  sheen.addColorStop(0, 'rgba(255,255,255,0.07)');
-  sheen.addColorStop(1, 'rgba(0,0,0,0.10)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(x, y, w, h);
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.lineWidth = 3;
-  // Outer boundary.
-  ctx.strokeRect(x, y, w, h);
-  // Halfway line + centre circle + spot.
-  ctx.beginPath();
-  ctx.moveTo(PITCH.cx, y);
-  ctx.lineTo(PITCH.cx, y + h);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(PITCH.cx, PITCH.cy, CENTRE_R, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(PITCH.cx, PITCH.cy, 4, 0, Math.PI * 2);
-  ctx.fill();
-  // Boxes, spots and arcs for both ends.
-  for (const side of [0, 1]) {
-    const gx = side === 0 ? x : x + w;          // goal line x
-    const dir = side === 0 ? 1 : -1;            // inward direction
-    ctx.strokeRect(
-      side === 0 ? x : x + w - BOX.penaltyDepth, PITCH.cy - BOX.penaltyHalf,
-      BOX.penaltyDepth, BOX.penaltyHalf * 2,
-    );
-    ctx.strokeRect(
-      side === 0 ? x : x + w - BOX.sixDepth, PITCH.cy - BOX.sixHalf,
-      BOX.sixDepth, BOX.sixHalf * 2,
-    );
-    const sx = gx + dir * SPOT.dist;
-    ctx.beginPath();
-    ctx.arc(sx, PITCH.cy, 4, 0, Math.PI * 2);
-    ctx.fill();
-    // Penalty arc, clipped to outside the box.
-    ctx.beginPath();
-    const a0 = side === 0 ? -Math.PI / 3.1 : Math.PI - Math.PI / 3.1;
-    const a1 = side === 0 ? Math.PI / 3.1 : Math.PI + Math.PI / 3.1;
-    ctx.arc(sx, PITCH.cy, SPOT.arcR, a0, a1);
-    ctx.stroke();
-  }
-  // Corner arcs + flags.
-  ctx.lineWidth = 2.5;
-  for (const [cx, cy, s] of [
-    [x, y, 0], [x + w, y, Math.PI / 2], [x + w, y + h, Math.PI], [x, y + h, -Math.PI / 2],
-  ]) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, 12, s, s + Math.PI / 2);
-    ctx.stroke();
-  }
-  drawCornerFlags(ctx);
-  drawGoals(ctx);
-}
-
-function drawCornerFlags(ctx) {
-  const { x, y, w, h } = PITCH;
-  ctx.strokeStyle = '#fbbf24';
-  ctx.lineWidth = 2;
-  ctx.fillStyle = '#fbbf24';
-  for (const [fx, fy] of [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]) {
-    ctx.beginPath();
-    ctx.moveTo(fx, fy);
-    ctx.lineTo(fx, fy - 16);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(fx, fy - 16);
-    ctx.lineTo(fx + 10, fy - 12);
-    ctx.lineTo(fx, fy - 8);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-function drawGoals(ctx) {
-  const { x, y, w } = PITCH;
-  for (const side of [0, 1]) {
-    const gx = side === 0 ? x : x + w;
-    const dir = side === 0 ? -1 : 1; // net extends outward
-    const gx0 = gx + dir * 0;
-    const gx1 = gx + dir * GOAL.depth;
-    // Net: translucent white mesh.
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.fillRect(Math.min(gx0, gx1), PITCH.cy - GOAL.half, GOAL.depth, GOAL.half * 2);
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= 4; i++) {
-      const ny = PITCH.cy - GOAL.half + (GOAL.half * 2 * i) / 4;
-      ctx.beginPath(); ctx.moveTo(gx0, ny); ctx.lineTo(gx1, ny); ctx.stroke();
-    }
-    for (let i = 0; i <= 2; i++) {
-      const nx = gx0 + dir * (GOAL.depth * i) / 2;
-      ctx.beginPath(); ctx.moveTo(nx, PITCH.cy - GOAL.half); ctx.lineTo(nx, PITCH.cy + GOAL.half); ctx.stroke();
-    }
-    // Posts + crossbar.
-    ctx.strokeStyle = '#f8fafc';
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(gx, PITCH.cy - GOAL.half);
-    ctx.lineTo(gx, PITCH.cy + GOAL.half);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(gx, PITCH.cy - GOAL.half);
-    ctx.lineTo(gx1, PITCH.cy - GOAL.half);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(gx, PITCH.cy + GOAL.half);
-    ctx.lineTo(gx1, PITCH.cy + GOAL.half);
-    ctx.stroke();
-    ctx.lineCap = 'butt';
-  }
-}
-
-// Confetti pieces spawned on a goal; each falls, flutters and fades.
-export function makeConfetti(x, y, count, seed) {
-  let s = seed >>> 0 || 7;
-  const rnd = () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-  const colours = ['#fbbf24', '#f472b6', '#60a5fa', '#34d399', '#f8fafc', '#fb923c'];
-  const pieces = [];
-  for (let i = 0; i < count; i++) {
-    pieces.push({
-      x: x + (rnd() - 0.5) * 260, y: y - rnd() * 60,
-      vx: (rnd() - 0.5) * 160, vy: 40 + rnd() * 120,
-      w: 5 + rnd() * 5, h: 3 + rnd() * 4, rot: rnd() * Math.PI * 2,
-      vr: (rnd() - 0.5) * 9, c: colours[Math.floor(rnd() * colours.length)],
-      life: 2.4 + rnd() * 1.2,
+    // apron wear noise (PS1 grit)
+    g.fillStyle = 'rgba(0,0,0,0.05)';
+    for (var n = 0; n < 900; n++) g.fillRect(Math.random() * cw, Math.random() * ch, 3, 3);
+    // lines
+    g.strokeStyle = '#f4f6f0'; g.fillStyle = '#f4f6f0'; g.lineWidth = 3;
+    g.strokeRect(X(-34), Z(-22), 68 * px, 44 * pz);
+    g.beginPath(); g.moveTo(X(0), Z(-22)); g.lineTo(X(0), Z(22)); g.stroke();
+    g.beginPath(); g.arc(X(0), Z(0), 6.5 * px, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(X(0), Z(0), 4, 0, Math.PI * 2); g.fill();
+    [-1, 1].forEach(function (s) {
+      var gx = s * 34;
+      g.strokeRect(Math.min(X(gx), X(gx - s * 12)), Z(-13), 12 * px, 26 * pz); // penalty box
+      g.strokeRect(Math.min(X(gx), X(gx - s * 4.5)), Z(-7), 4.5 * px, 14 * pz); // six-yard
+      g.beginPath(); g.arc(X(gx - s * 8), Z(0), 4, 0, Math.PI * 2); g.fill(); // penalty spot
     });
+    var tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.LinearFilter;
+    return tex;
   }
-  return pieces;
-}
 
-export function updateConfetti(pieces, dt) {
-  for (const p of pieces) {
-    if (p.life <= 0) continue;
-    p.life -= dt;
-    p.vy = Math.min(p.vy + 30 * dt, 150);
-    p.x += p.vx * dt + Math.sin(p.life * 9 + p.rot) * 22 * dt;
-    p.y += p.vy * dt;
-    p.rot += p.vr * dt;
+  function netTexture() {
+    var c = document.createElement('canvas'); c.width = 64; c.height = 64;
+    var g = c.getContext('2d');
+    g.clearRect(0, 0, 64, 64);
+    g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1;
+    for (var i = 0; i <= 64; i += 8) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 64); g.stroke();
+      g.beginPath(); g.moveTo(0, i); g.lineTo(64, i); g.stroke();
+    }
+    var t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 3);
+    return t;
   }
-}
 
-export function drawConfetti(ctx, pieces) {
-  for (const p of pieces) {
-    if (p.life <= 0) continue;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
-    ctx.translate(p.x, p.y);
-    ctx.rotate(p.rot);
-    ctx.fillStyle = p.c;
-    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-    ctx.restore();
+  function makeGoal(dir, netTex) {
+    var grp = new THREE.Group();
+    var white = new THREE.MeshLambertMaterial({ color: 0xf2f2f2 });
+    var postGeo = new THREE.CylinderGeometry(0.09, 0.09, 2.44, 6);
+    [-3.66, 3.66].forEach(function (z) {
+      var p = new THREE.Mesh(postGeo, white);
+      p.position.set(0, 1.22, z); p.castShadow = true; grp.add(p);
+    });
+    var bar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 7.5, 6), white);
+    bar.rotation.x = Math.PI / 2; bar.position.set(0, 2.44, 0); grp.add(bar);
+    var netMat = new THREE.MeshBasicMaterial({ map: netTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+    var back = new THREE.Mesh(new THREE.PlaneGeometry(7.32, 2.44), netMat);
+    back.position.set(dir * 1.4, 1.22, 0); back.rotation.y = Math.PI / 2; grp.add(back);
+    var top = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 7.32), netMat);
+    top.rotation.x = -Math.PI / 2; top.rotation.z = Math.PI / 2; top.position.set(dir * 0.7, 2.44, 0); grp.add(top);
+    [-3.66, 3.66].forEach(function (z) {
+      var side = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.44), netMat);
+      side.position.set(dir * 0.7, 1.22, z); grp.add(side);
+    });
+    grp.position.set(dir * 34, 0, 0);
+    return grp;
   }
-}
+
+  function buildCrowd(scene) {
+    var geo = new THREE.BoxGeometry(0.55, 0.8, 0.4);
+    var mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    var spots = [];
+    // One crowd row per stand tier, standing exactly on that tier's top face
+    // (tier boxes: centre 0.95 + tier*1.9, height 1.9 -> top = 1.9 + tier*1.9;
+    // crowd box is 0.8 tall, so its centre sits 0.4 above the top).
+    function stand(axis, sign) {
+      for (var tier = 0; tier < 3; tier++) {
+        var y = 2.3 + tier * 1.9;
+        var off = (axis === 'z' ? 27.5 : 39.5) + tier * 2.4;
+        var len = axis === 'z' ? 84 : 56;
+        var count = Math.floor(len / 1.05);
+        for (var i = 0; i < count; i++) {
+          var t = -len / 2 + i * 1.05 + (Math.random() - 0.5) * 0.3;
+          if (axis === 'z') spots.push({ x: t, y: y, z: sign * off });
+          else spots.push({ x: sign * off, y: y, z: t });
+        }
+      }
+    }
+    stand('z', -1); stand('z', 1);
+    stand('x', -1); stand('x', 1);
+    crowd = new THREE.InstancedMesh(geo, mat, spots.length);
+    crowd.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    var palette = [0xd94f4f, 0x4f7ad9, 0xf2e3c9, 0x53b06a, 0xe8b13c, 0x9a6ad9, 0xe8e8e8, 0x3c4656, 0x1256c9, 0xc9232e];
+    var col = new THREE.Color();
+    crowdDummy = new THREE.Object3D();
+    for (var i = 0; i < spots.length; i++) {
+      crowdBase.push(spots[i]);
+      crowdPhase.push(Math.random() * Math.PI * 2);
+      col.setHex(palette[(Math.random() * palette.length) | 0]);
+      crowd.setColorAt(i, col);
+      crowdDummy.position.set(spots[i].x, spots[i].y, spots[i].z);
+      crowdDummy.updateMatrix();
+      crowd.setMatrixAt(i, crowdDummy.matrix);
+    }
+    if (crowd.instanceColor) crowd.instanceColor.needsUpdate = true;
+    scene.add(crowd);
+  }
+
+  function buildConfetti(scene) {
+    var geo = new THREE.PlaneGeometry(0.22, 0.14);
+    var mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    confetti = new THREE.InstancedMesh(geo, mat, 260);
+    var col = new THREE.Color();
+    var palette = [0xffd21f, 0xff5347, 0x4f7ad9, 0x53d769, 0xff9ff3, 0xffffff];
+    for (var i = 0; i < 260; i++) {
+      confettiData.push({
+        x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0,
+        rx: Math.random() * 3, rz: Math.random() * 3, s: 0.6 + Math.random()
+      });
+      col.setHex(palette[i % palette.length]);
+      confetti.setColorAt(i, col);
+    }
+    if (confetti.instanceColor) confetti.instanceColor.needsUpdate = true;
+    confetti.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(confetti);
+  }
+
+  function confettiBurst(x, z) {
+    confettiLife = 4.2;
+    for (var i = 0; i < confettiData.length; i++) {
+      var p = confettiData[i];
+      p.x = x + (Math.random() - 0.5) * 14;
+      p.z = z + (Math.random() - 0.5) * 12;
+      p.y = 9 + Math.random() * 5;
+      p.vx = (Math.random() - 0.5) * 1.4;
+      p.vy = -(1.2 + Math.random() * 1.6);
+      p.vz = (Math.random() - 0.5) * 1.4;
+    }
+  }
+
+  function build(scene) {
+    // ground / apron
+    var apron = new THREE.Mesh(
+      new THREE.PlaneGeometry(130, 100),
+      new THREE.MeshLambertMaterial({ color: 0x2c7a33 })
+    );
+    apron.rotation.x = -Math.PI / 2; apron.position.y = -0.03; apron.receiveShadow = true;
+    scene.add(apron);
+
+    var pitch = new THREE.Mesh(
+      new THREE.PlaneGeometry(76, 52),
+      new THREE.MeshLambertMaterial({ map: grassTexture() })
+    );
+    pitch.rotation.x = -Math.PI / 2; pitch.receiveShadow = true;
+    scene.add(pitch);
+
+    var netTex = netTexture();
+    scene.add(makeGoal(1, netTex));
+    scene.add(makeGoal(-1, netTex));
+
+    // stands: simple tiered boxes
+    var standMat = new THREE.MeshLambertMaterial({ color: 0x27334d });
+    var standMat2 = new THREE.MeshLambertMaterial({ color: 0x1b2740 });
+    function standBox(w, h, d, x, y, z, m) {
+      var b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || standMat);
+      b.position.set(x, y, z); scene.add(b);
+    }
+    for (var t = 0; t < 3; t++) {
+      standBox(88, 1.9, 2.2, 0, 0.95 + t * 1.9, -(27.5 + t * 2.4), t % 2 ? standMat2 : standMat);
+      standBox(88, 1.9, 2.2, 0, 0.95 + t * 1.9, (27.5 + t * 2.4), t % 2 ? standMat : standMat2);
+      standBox(2.2, 1.9, 58, -(39.5 + t * 2.4), 0.95 + t * 1.9, 0, t % 2 ? standMat : standMat2);
+      standBox(2.2, 1.9, 58, (39.5 + t * 2.4), 0.95 + t * 1.9, 0, t % 2 ? standMat2 : standMat);
+    }
+    // roof strips
+    standBox(90, 0.4, 10, 0, 8.6, -31, standMat2);
+    standBox(90, 0.4, 10, 0, 8.6, 31, standMat2);
+
+    // floodlight pylons
+    var poleMat = new THREE.MeshLambertMaterial({ color: 0x555f6e });
+    var lampMat = new THREE.MeshBasicMaterial({ color: 0xfff6c9 });
+    [[-42, -30], [42, -30], [-42, 30], [42, 30]].forEach(function (xz) {
+      var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 13, 5), poleMat);
+      pole.position.set(xz[0], 6.5, xz[1]); scene.add(pole);
+      var head = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.3, 0.3), lampMat);
+      head.position.set(xz[0], 13.2, xz[1]);
+      head.lookAt(0, 0, 0); scene.add(head);
+    });
+
+    // ad boards (PES vibe)
+    var boardCols = [0x1256c9, 0xffb400, 0xe8e8e8, 0xc9232e];
+    for (var b = 0; b < 8; b++) {
+      var bd = new THREE.Mesh(new THREE.BoxGeometry(9, 1, 0.2),
+        new THREE.MeshLambertMaterial({ color: boardCols[b % 4] }));
+      bd.position.set(-31.5 + b * 9, 0.5, -24.6); scene.add(bd);
+      var bd2 = bd.clone(); bd2.position.z = 24.6; scene.add(bd2);
+    }
+
+    buildCrowd(scene);
+    buildConfetti(scene);
+  }
+
+  function update(dt, t) {
+    // crowd bounce; amplitude grows with excitement
+    excitement = Math.max(0, excitement - dt * 0.25);
+    var amp = 0.1 + excitement * 0.55;
+    var sp = 3 + excitement * 5;
+    for (var i = 0; i < crowdBase.length; i++) {
+      var b = crowdBase[i];
+      crowdDummy.position.set(b.x, b.y + Math.abs(Math.sin(t * sp + crowdPhase[i])) * amp, b.z);
+      crowdDummy.rotation.set(0, 0, 0);
+      crowdDummy.updateMatrix();
+      crowd.setMatrixAt(i, crowdDummy.matrix);
+    }
+    crowd.instanceMatrix.needsUpdate = true;
+
+    if (confettiLife > 0) {
+      confettiLife -= dt;
+      for (var j = 0; j < confettiData.length; j++) {
+        var p = confettiData[j];
+        p.y += p.vy * dt; p.x += p.vx * dt + Math.sin(t * 3 + j) * dt * 0.7; p.z += p.vz * dt;
+        if (p.y < 0.1) p.y = 0.1;
+        crowdDummy.position.set(p.x, p.y, p.z);
+        crowdDummy.rotation.set(p.rx + t * 2, 0, p.rz + t * 1.6);
+        crowdDummy.scale.setScalar(p.s);
+        crowdDummy.updateMatrix();
+        confetti.setMatrixAt(j, crowdDummy.matrix);
+      }
+      confetti.instanceMatrix.needsUpdate = true;
+      crowdDummy.scale.setScalar(1);
+    }
+  }
+
+  function erupt() { excitement = 1; }
+
+  return {
+    build: build, update: update, erupt: erupt, confettiBurst: confettiBurst,
+    FIELD_L: FIELD_L, FIELD_W: FIELD_W
+  };
+})();

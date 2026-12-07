@@ -1,152 +1,119 @@
-// players.js — the footballers: running, sprinting on a stamina gauge, tackling,
-// and being drawn as readable kit-coloured figures with a number, a facing tick and
-// a run-cycle bob. One player per object; the match owns the array of them.
+// players.js — low-poly PS1 footballers built from boxes + an icosahedron head.
+// Procedural run / kick / celebrate animation; also builds referee & linesman.
+window.SG = window.SG || {};
 
-import { PITCH, GOAL } from './pitch.js';
+SG.Players = (function () {
+  var SKIN = [0xf2c79b, 0xc98d5f, 0x8a5a33, 0xf7d7ae];
+  var HAIR = [0x1c1410, 0x3a2415, 0x6e4a22, 0x0d0d0d, 0xb8b0a4];
 
-export const PLAYER_R = 13;
-const BASE_SPEED = 215;
-const SPRINT_SPEED = 305;
-const STAMINA_MAX = 100;
-const STAMINA_DRAIN = 26;   // per second while sprinting
-const STAMINA_REGEN = 15;   // per second while not sprinting
-const STAMINA_FLOOR = 18;   // below this the legs go heavy
-
-export class Player {
-  constructor(team, def, index) {
-    this.team = team;
-    this.name = def.name;
-    this.number = def.number;
-    this.role = def.role;
-    this.index = index;
-    this.x = 0; this.y = 0;
-    this.vx = 0; this.vy = 0;
-    this.face = team.attackDir; // facing angle in radians (0 = right)
-    this.stamina = STAMINA_MAX;
-    this.sprinting = false;
-    this.runPhase = Math.random() * Math.PI * 2;
-    this.hasBall = false;
-    this.tackleCd = 0;
-    this.decideCd = 0; // seconds until the carrier reconsiders pass/shoot/dribble
-    this.stumble = 0; // seconds the player cannot move/collect after being tackled
-    this.controlled = false; // the human's current player (home team only)
-    this.pressing = false;
+  function box(w, h, d, color, x, y, z) {
+    var m = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshLambertMaterial({ color: color })
+    );
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    return m;
   }
 
-  get speed() {
-    const tired = this.stamina < STAMINA_FLOOR ? 0.82 : 1;
-    return (this.sprinting && this.stamina > 1 ? SPRINT_SPEED : BASE_SPEED) * tired;
+  // kit: { shirt, shorts, socks, skin, hair }
+  function create(kit) {
+    var g = new THREE.Group();
+
+    var legL = new THREE.Group(); legL.position.set(-0.12, 0.98, 0);
+    var legR = new THREE.Group(); legR.position.set(0.12, 0.98, 0);
+    [legL, legR].forEach(function (leg) {
+      leg.add(box(0.15, 0.4, 0.15, kit.shorts, 0, -0.18, 0));       // thigh (shorts)
+      var shin = new THREE.Group(); shin.position.set(0, -0.38, 0);
+      shin.add(box(0.12, 0.42, 0.12, kit.socks, 0, -0.2, 0));        // shin (socks)
+      shin.add(box(0.13, 0.09, 0.27, 0x141414, 0, -0.44, 0.05));     // boot
+      leg.add(shin);
+      leg.userData.shin = shin;
+      g.add(leg);
+    });
+
+    var torso = box(0.54, 0.64, 0.27, kit.shirt, 0, 1.3, 0);
+    g.add(torso);
+    g.add(box(0.56, 0.1, 0.29, kit.shorts, 0, 0.99, 0));             // shorts band
+
+    var armL = new THREE.Group(); armL.position.set(-0.34, 1.56, 0);
+    var armR = new THREE.Group(); armR.position.set(0.34, 1.56, 0);
+    [armL, armR].forEach(function (arm) {
+      arm.add(box(0.12, 0.56, 0.12, kit.shirt, 0, -0.26, 0));
+      arm.add(box(0.11, 0.12, 0.11, kit.skin, 0, -0.58, 0));
+      g.add(arm);
+    });
+
+    var head = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.17, 0),
+      new THREE.MeshLambertMaterial({ color: kit.skin, flatShading: true })
+    );
+    head.position.set(0, 1.8, 0); head.castShadow = true; g.add(head);
+    g.add(box(0.3, 0.09, 0.3, kit.hair, 0, 1.93, -0.01));            // hair cap
+
+    return {
+      group: g, legL: legL, legR: legR, armL: armL, armR: armR,
+      phase: Math.random() * 6, kickT: 0, celebrateT: 0, stumbleT: 0,
+      update: function (dt, speedNorm) {
+        var s = speedNorm || 0;
+        if (this.celebrateT > 0) {
+          this.celebrateT -= dt;
+          this.group.position.y = Math.abs(Math.sin(this.celebrateT * 10)) * 0.35;
+          this.armL.rotation.z = 2.6; this.armR.rotation.z = -2.6;
+          this.legL.rotation.x = 0.2; this.legR.rotation.x = -0.2;
+          return;
+        }
+        this.group.position.y = 0;
+        this.armL.rotation.z = 0.12; this.armR.rotation.z = -0.12;
+        if (s > 0.03) {
+          this.phase += dt * (7 + s * 9);
+          var sw = Math.sin(this.phase) * 0.8 * Math.min(1, s + 0.25);
+          this.legL.rotation.x = sw; this.legR.rotation.x = -sw;
+          this.legL.userData.shin.rotation.x = Math.max(0, -sw) * 0.9;
+          this.legR.userData.shin.rotation.x = Math.max(0, sw) * 0.9;
+          this.armL.rotation.x = -sw * 0.7; this.armR.rotation.x = sw * 0.7;
+          this.group.position.y = Math.abs(Math.cos(this.phase)) * 0.05 * s;
+        } else {
+          this.legL.rotation.x *= 0.8; this.legR.rotation.x *= 0.8;
+          this.armL.rotation.x *= 0.8; this.armR.rotation.x *= 0.8;
+        }
+        if (this.kickT > 0) {
+          this.kickT -= dt * 5;
+          var k = Math.sin(Math.max(0, this.kickT) * Math.PI);
+          this.legR.rotation.x = -k * 1.5;
+          this.legR.userData.shin.rotation.x = k * 0.6;
+        }
+        if (this.stumbleT > 0) {
+          this.stumbleT -= dt;
+          this.group.rotation.x = Math.sin(this.stumbleT * 14) * 0.12;
+        } else this.group.rotation.x = 0;
+      },
+      kick: function () { this.kickT = 1; },
+      celebrate: function (t) { this.celebrateT = t || 3; },
+      stumble: function () { this.stumbleT = 0.5; }
+    };
   }
 
-  // Move toward a target point, or along a raw direction vector (already normalised).
-  steer(tx, ty, dt, sprint) {
-    const dx = tx - this.x;
-    const dy = ty - this.y;
-    const d = Math.hypot(dx, dy);
-    if (d < 2) { this.vx *= 0.8; this.vy *= 0.8; return; }
-    this.sprinting = sprint && this.stamina > 1;
-    const sp = this.speed;
-    this.vx = (dx / d) * sp;
-    this.vy = (dy / d) * sp;
-    this.face = Math.atan2(dy, dx);
+  function kitFor(team, isGK, seed) {
+    var skin = SKIN[seed % SKIN.length], hair = HAIR[(seed * 3 + 1) % HAIR.length];
+    if (isGK) return { shirt: team === 'YOU' ? 0xf7c948 : 0xff7f2a, shorts: 0x14181f, socks: 0xf2f2f2, skin: skin, hair: hair };
+    if (team === 'YOU') return { shirt: 0x1256c9, shorts: 0xf2f2f2, socks: 0x1256c9, skin: skin, hair: hair };
+    return { shirt: 0xc9232e, shorts: 0x14181f, socks: 0xc9232e, skin: skin, hair: hair };
   }
 
-  step(dt) {
-    if (this.tackleCd > 0) this.tackleCd -= dt;
-    if (this.decideCd > 0) this.decideCd -= dt;
-    if (this.stumble > 0) {
-      this.stumble -= dt;
-      this.vx = 0; this.vy = 0;
-      this.runPhase += dt * 2;
-      return;
-    }
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-    // Stay inside the pitch (goalkeepers may step a little into the goal mouth).
-    const inGoalMouth = Math.abs(this.y - PITCH.cy) < GOAL.half;
-    const overhang = this.role === 'GK' && inGoalMouth ? GOAL.depth : 0;
-    this.x = Math.max(PITCH.x - overhang + 2, Math.min(PITCH.right + overhang - 2, this.x));
-    this.y = Math.max(PITCH.y + 2, Math.min(PITCH.bottom - 2, this.y));
-    // Stamina: sprint drains, rest refills; sprint locks out when empty.
-    if (this.sprinting) this.stamina = Math.max(0, this.stamina - STAMINA_DRAIN * dt);
-    else this.stamina = Math.min(STAMINA_MAX, this.stamina + STAMINA_REGEN * dt);
-    const moving = Math.hypot(this.vx, this.vy);
-    if (moving > 20) this.runPhase += dt * (moving / 24);
-    // Ease velocity so players stop rather than slide.
-    this.vx *= Math.pow(0.0001, dt);
-    this.vy *= Math.pow(0.0001, dt);
+  function createReferee() {
+    var p = create({ shirt: 0x181818, shorts: 0x181818, socks: 0x181818, skin: SKIN[1], hair: HAIR[0] });
+    return p;
   }
 
-  // A shoulder press: a short lunge at the ball carrier. Returns true when it connects.
-  tackle(ballCarrier) {
-    if (this.tackleCd > 0 || !ballCarrier) return false;
-    this.tackleCd = 0.9;
-    const d = Math.hypot(ballCarrier.x - this.x, ballCarrier.y - this.y);
-    if (d < PLAYER_R + 26) {
-      // Knock the ball loose sideways with a little pop.
-      const a = Math.atan2(this.y - ballCarrier.y, this.x - ballCarrier.x) + Math.PI;
-      return { loose: true, angle: a, power: 330 };
-    }
-    return { loose: false };
+  function createLinesman() {
+    var p = create({ shirt: 0x181818, shorts: 0x181818, socks: 0x181818, skin: SKIN[2], hair: HAIR[3] });
+    var flag = box(0.05, 0.34, 0.24, 0xffd21f, 0, -0.62, 0.14);
+    p.armR.add(flag);
+    p.raiseFlag = function () { p.armR.rotation.z = -2.7; };
+    p.lowerFlag = function () { p.armR.rotation.z = -0.12; };
+    return p;
   }
 
-  draw(ctx, t) {
-    const bob = Math.sin(this.runPhase) * (Math.hypot(this.vx, this.vy) > 30 ? 1.6 : 0.5);
-    const isGK = this.role === 'GK';
-    const shirt = isGK ? this.team.gkShirt : this.team.shirt;
-    // Contact shadow.
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.beginPath();
-    ctx.ellipse(this.x, this.y + PLAYER_R * 0.85, PLAYER_R * 0.95, PLAYER_R * 0.38, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Legs: two small feet alternating with the run cycle.
-    const step = Math.sin(this.runPhase) * 5;
-    const px = Math.cos(this.face), py = Math.sin(this.face);
-    const nx = -py, ny = px;
-    ctx.fillStyle = this.team.shorts;
-    ctx.beginPath();
-    ctx.arc(this.x + nx * 5 + px * step, this.y + ny * 5 + py * step + 3, 4, 0, Math.PI * 2);
-    ctx.arc(this.x - nx * 5 - px * step, this.y - ny * 5 - py * step + 3, 4, 0, Math.PI * 2);
-    ctx.fill();
-    // Body: kit circle with trim ring and number.
-    ctx.fillStyle = shirt;
-    ctx.beginPath();
-    ctx.arc(this.x, this.y - bob, PLAYER_R, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = this.team.trim;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(this.x, this.y - bob, PLAYER_R - 1, 0, Math.PI * 2);
-    ctx.stroke();
-    // Facing tick: a short nose in the running direction.
-    ctx.strokeStyle = this.team.trim;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(this.x + px * (PLAYER_R - 3), this.y - bob + py * (PLAYER_R - 3));
-    ctx.lineTo(this.x + px * (PLAYER_R + 5), this.y - bob + py * (PLAYER_R + 5));
-    ctx.stroke();
-    // Number.
-    ctx.fillStyle = isGK ? '#ffffff' : this.team.trim;
-    ctx.font = 'bold 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(this.number), this.x, this.y - bob + 0.5);
-    // Controlled-player ring + name tag for the human's player.
-    if (this.controlled) {
-      ctx.strokeStyle = '#f8fafc';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(this.x, this.y - bob, PLAYER_R + 5 + Math.sin(t * 5) * 1.5, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(15,23,42,0.85)';
-      const label = this.name.toUpperCase();
-      ctx.font = 'bold 10px system-ui, sans-serif';
-      const w = ctx.measureText(label).width + 10;
-      ctx.beginPath();
-      ctx.roundRect(this.x - w / 2, this.y - bob - PLAYER_R - 22, w, 14, 7);
-      ctx.fill();
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillText(label, this.x, this.y - bob - PLAYER_R - 14.5);
-    }
-  }
-}
+  return { create: create, kitFor: kitFor, createReferee: createReferee, createLinesman: createLinesman };
+})();
