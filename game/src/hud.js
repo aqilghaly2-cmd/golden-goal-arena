@@ -9,9 +9,26 @@ SG.HUD = (function () {
   function init() {
     ['sb-score', 'sb-clock', 'sb-half', 'banner', 'banner-title', 'banner-sub', 'feed',
      'stam-fill', 'pow-wrap', 'pow-fill', 'menu', 'subs', 'subs-field', 'subs-bench',
-     'subs-info', 'fulltime', 'ft-score', 'ft-body', 'ft-verdict'].forEach(function (id) {
+     'subs-info', 'fulltime', 'ft-score', 'ft-body', 'ft-verdict',
+     'sb-team-you', 'sb-team-cpu', 'ft-you', 'ft-cpu', 'fth-you', 'fth-cpu'].forEach(function (id) {
       el[id] = document.getElementById(id);
     });
+  }
+
+  // Club names + colours on the scorebug chips and the full-time screen.
+  function setTeams(youClub, cpuClub) {
+    function chip(node, clubDef) {
+      if (!node) return;
+      node.textContent = clubDef.short;
+      node.style.background = clubDef.chip;
+      node.style.color = clubDef.chipText;
+    }
+    chip(el['sb-team-you'], youClub);
+    chip(el['sb-team-cpu'], cpuClub);
+    if (el['ft-you']) el['ft-you'].textContent = youClub.short;
+    if (el['ft-cpu']) el['ft-cpu'].textContent = cpuClub.short;
+    if (el['fth-you']) el['fth-you'].textContent = youClub.short;
+    if (el['fth-cpu']) el['fth-cpu'].textContent = cpuClub.short;
   }
 
   function updateScorebug(score, clockStr, half) {
@@ -69,7 +86,7 @@ SG.HUD = (function () {
 
   function showSubs(field, bench, subsLeft, onSwap, onClose) {
     var selOut = null;
-    el['subs-info'].textContent = 'Sisa pergantian: ' + subsLeft + '. Klik pemain di lapangan, lalu klik pemain cadangan.';
+    el['subs-info'].textContent = 'Substitutions left: ' + subsLeft + '. Click a player on the pitch, then click a substitute to bring him on.';
     function render() {
       el['subs-field'].innerHTML = '';
       el['subs-bench'].innerHTML = '';
@@ -108,7 +125,7 @@ SG.HUD = (function () {
   }
 
   return {
-    init: init, updateScorebug: updateScorebug, showBanner: showBanner, hideBanner: hideBanner,
+    init: init, setTeams: setTeams, updateScorebug: updateScorebug, showBanner: showBanner, hideBanner: hideBanner,
     addCommentary: addCommentary, setStamina: setStamina, setPower: setPower,
     showSubs: showSubs, hideSubs: hideSubs, showFulltime: showFulltime,
     showOverlay: show, hideOverlay: hide

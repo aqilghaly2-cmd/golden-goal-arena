@@ -5,26 +5,38 @@ SG.Ball = (function () {
   var R = 0.35;
 
   function ballTexture() {
-    var c = document.createElement('canvas'); c.width = 128; c.height = 64;
+    var c = document.createElement('canvas'); c.width = 256; c.height = 128;
     var g = c.getContext('2d');
-    g.fillStyle = '#f5f5f2'; g.fillRect(0, 0, 128, 64);
-    g.fillStyle = '#16181d';
-    var spots = [[16, 16], [48, 40], [80, 12], [112, 38], [32, 56], [96, 58], [64, 26], [8, 44]];
+    // subtle vertical shading on the leather so the ball never reads flat
+    var base = g.createLinearGradient(0, 0, 0, 128);
+    base.addColorStop(0, '#ffffff'); base.addColorStop(0.55, '#f2f2ee'); base.addColorStop(1, '#d9d9d2');
+    g.fillStyle = base; g.fillRect(0, 0, 256, 128);
+    // panel seams
+    g.strokeStyle = 'rgba(90,95,105,0.35)'; g.lineWidth = 1.4;
+    for (var sx = 0; sx <= 256; sx += 32) { g.beginPath(); g.moveTo(sx, 0); g.lineTo(sx, 128); g.stroke(); }
+    for (var sy = 0; sy <= 128; sy += 32) { g.beginPath(); g.moveTo(0, sy); g.lineTo(256, sy); g.stroke(); }
+    // pentagons with a radial shade (lit centre, dark rim)
+    var spots = [[24, 28], [88, 76], [152, 22], [216, 70], [56, 112], [120, 44], [184, 108], [248, 20], [8, 84], [152, 84]];
     spots.forEach(function (s) {
+      var pg = g.createRadialGradient(s[0] - 2, s[1] - 2, 1, s[0], s[1], 13);
+      pg.addColorStop(0, '#3a3f47'); pg.addColorStop(1, '#101216');
+      g.fillStyle = pg;
       g.beginPath();
       for (var i = 0; i < 5; i++) {
         var a = (i / 5) * Math.PI * 2 - Math.PI / 2;
-        var x = s[0] + Math.cos(a) * 7, y = s[1] + Math.sin(a) * 7;
+        var x = s[0] + Math.cos(a) * 11, y = s[1] + Math.sin(a) * 11;
         if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
       }
       g.closePath(); g.fill();
     });
-    return new THREE.CanvasTexture(c);
+    var tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    return tex;
   }
 
   function create(scene) {
     var mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(R, 10, 8),
+      new THREE.SphereGeometry(R, 16, 12),
       new THREE.MeshLambertMaterial({ map: ballTexture() })
     );
     mesh.castShadow = true;

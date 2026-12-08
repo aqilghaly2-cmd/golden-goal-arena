@@ -53,7 +53,7 @@ SG.Match = (function () {
   function makePlayer(team, name, role, home, seed, onField) {
     var mesh = SG.Players.create(SG.Players.kitFor(team, role === 'GK', seed));
     var p = {
-      team: team, name: name, role: role, mesh: mesh,
+      team: team, name: name, role: role, mesh: mesh, seed: seed,
       home: { x: home.x, z: home.z }, speed: SPEED[role],
       stamina: 100, yellow: 0, sentOff: false, onField: onField,
       goals: 0, tackleCd: 0, thinkT: Math.random() * 0.4, kickCd: 0, _sn: 0, leaving: false
@@ -90,6 +90,16 @@ SG.Match = (function () {
     M.ring = ring; scene.add(ring);
     layoutKickoff('YOU');
     bindKeys();
+    SG.HUD.setTeams(SG.Teams.clubFor('YOU'), SG.Teams.clubFor('CPU'));
+  }
+
+  // Re-skin every player in the currently picked clubs and refresh the
+  // scorebug chips — used when the user changes clubs in the menu.
+  function applyKits() {
+    M.players.forEach(function (p) {
+      p.mesh.setKit(SG.Players.kitFor(p.team, p.role === 'GK', p.seed));
+    });
+    SG.HUD.setTeams(SG.Teams.clubFor('YOU'), SG.Teams.clubFor('CPU'));
   }
 
   function layoutKickoff(team) {
@@ -125,6 +135,7 @@ SG.Match = (function () {
       p.onField = starter; p.mesh.group.visible = starter;
     });
     M.firstKickoff = 'YOU';
+    applyKits();
     layoutKickoff('YOU');
     M.state = 'play';
     SG.HUD.hideOverlay('menu');
@@ -230,21 +241,21 @@ SG.Match = (function () {
     var card = SG.Events.cardFor(offender, severity);
     SG.Audio.whistle(1);
     SG.Commentary.say('foul', { name: offender.name });
-    var sub = offender.name + ' (' + offender.team + ')';
+    var sub = offender.name + ' (' + SG.Teams.clubFor(offender.team).short + ')';
     if (card === 'yellow') {
       offender.yellow++;
       M.stats[offender.team].yellows++;
-      SG.HUD.showBanner('KARTU KUNING', sub, 'yellow', 2600);
+      SG.HUD.showBanner('YELLOW CARD', sub, 'yellow', 2600);
       SG.Commentary.say('yellow', { name: offender.name });
     } else if (card === 'red') {
       M.stats[offender.team].reds++;
-      SG.HUD.showBanner('KARTU MERAH!', sub + ' — diusir keluar!', 'red', 3200);
+      SG.HUD.showBanner('RED CARD!', sub + ' — sent off!', 'red', 3200);
       SG.Commentary.say('red', { name: offender.name });
       offender.sentOff = true; offender.leaving = true;
       if (M.owner === offender) M.owner = null;
       if (M.controlled === offender) switchControlled();
     } else {
-      SG.HUD.showBanner('PELANGGARAN', sub, 'info', 1700);
+      SG.HUD.showBanner('FOUL', sub, 'info', 1700);
     }
     M.state = 'event';
     M.eventT = card ? 3.0 : 2.1;
@@ -255,7 +266,7 @@ SG.Match = (function () {
   function offsideEvent(receiver) {
     M.stats[receiver.team].offsides++;
     SG.Audio.whistle(1);
-    SG.HUD.showBanner('OFFSIDE!', receiver.name + ' terjebak offside', 'info', 2400);
+    SG.HUD.showBanner('OFFSIDE!', receiver.name + ' is caught offside', 'info', 2400);
     SG.Commentary.say('offside', { name: receiver.name });
     M.linesman.raiseFlag();
     M.state = 'event';
@@ -267,7 +278,7 @@ SG.Match = (function () {
     M.score[team]++;
     if (scorer) scorer.goals++;
     SG.HUD.updateScorebug(M.score, clockStr(), M.half);
-    SG.HUD.showBanner('GOOOOL!', scorer ? scorer.name + ' — ' + team + ' ' + M.score.YOU + ' - ' + M.score.CPU + ' ' + 'CPU' : team, 'goal', 4200);
+    SG.HUD.showBanner('GOOOAL!', scorer ? scorer.name + ' — ' + SG.Teams.clubFor('YOU').short + ' ' + M.score.YOU + ' - ' + M.score.CPU + ' ' + SG.Teams.clubFor('CPU').short : SG.Teams.clubFor(team).name, 'goal', 4200);
     SG.Commentary.say('goal', { name: scorer ? scorer.name : team });
     SG.Audio.cheer();
     SG.Pitch.erupt();
@@ -288,19 +299,21 @@ SG.Match = (function () {
     SG.Audio.whistle(1);
     M.state = 'event';
     M.eventInfo = { type: 'out', ob: ob };
+    var obShort = SG.Teams.clubFor(ob.team).short;
+    var obName = SG.Teams.clubFor(ob.team).name;
     if (ob.type === 'throw') {
       M.eventT = 1.5;
-      SG.HUD.showBanner('LEMBARAN KE DALAM', 'untuk ' + ob.team, 'info', 1400);
-      SG.Commentary.say('throwin', { team: ob.team });
+      SG.HUD.showBanner('THROW-IN', 'for ' + obShort, 'info', 1400);
+      SG.Commentary.say('throwin', { team: obName });
     } else if (ob.type === 'corner') {
       M.eventT = 1.8;
       M.stats[ob.team].corners++;
-      SG.HUD.showBanner('SEPAK POJOK', 'untuk ' + ob.team, 'info', 1600);
-      SG.Commentary.say('corner', { team: ob.team });
+      SG.HUD.showBanner('CORNER', 'for ' + obShort, 'info', 1600);
+      SG.Commentary.say('corner', { team: obName });
     } else {
       M.eventT = 1.6;
-      SG.HUD.showBanner('TENDANGAN GAWANG', 'untuk ' + ob.team, 'info', 1500);
-      SG.Commentary.say('goalkick', { team: ob.team });
+      SG.HUD.showBanner('GOAL KICK', 'for ' + obShort, 'info', 1500);
+      SG.Commentary.say('goalkick', { team: obName });
     }
     M.owner = null; M.pendingReceiver = null; M.passFrom = null; M.shotInfo = null;
   }
@@ -611,10 +624,10 @@ SG.Match = (function () {
         if (Math.hypot(gp.x - bp.x, gp.z - bp.z) < 1.25 && bp.y < 2.2) {
           if (M.ball.speed2D() > 19) {
             M.ball.vel.x *= -0.35; M.ball.vel.z = (Math.random() - 0.5) * 8; M.ball.vel.y = 3;
-            if (M.shotInfo) { SG.Commentary.say('save'); }
+            if (M.shotInfo) { SG.Commentary.say('save'); SG.Audio.gasp(); }
           } else {
             M.owner = gk; M.gkHold = { p: gk, t: 1.15 }; M.lastTouch = gk.team;
-            if (M.shotInfo) SG.Commentary.say('save');
+            if (M.shotInfo) { SG.Commentary.say('save'); SG.Audio.gasp(); }
           }
           M.shotInfo = null;
           break;
@@ -644,7 +657,7 @@ SG.Match = (function () {
     }
     // shot resolved without goal?
     if (M.shotInfo && M.ball.speed2D() < 2) {
-      if (!M.shotInfo.onTarget && Math.random() < 0.7) SG.Commentary.say('miss');
+      if (!M.shotInfo.onTarget && Math.random() < 0.7) { SG.Commentary.say('miss'); SG.Audio.groan(); }
       M.shotInfo = null;
     }
     if (wasOwner && !M.owner) { /* ball just released */ }
@@ -700,11 +713,16 @@ SG.Match = (function () {
         }
         aiSubs();
         SG.HUD.updateScorebug(M.score, clockStr(), M.half);
+        // the crowd rises as the ball nears either goal, and holds its
+        // breath while a shot is live
+        var exc = Math.abs(M.ball.pos.x) > 23 ? 0.8 : (Math.abs(M.ball.pos.x) > 13 ? 0.45 : 0.22);
+        if (M.shotInfo) exc = 0.95;
+        SG.Audio.setExcitement(exc);
         if (M.controlled) SG.HUD.setStamina(M.controlled.stamina / 100);
         if (M.minute >= 45 && M.half === 1) {
           M.state = 'halftime'; M.eventT = 4.2;
           SG.Audio.whistle(2);
-          SG.HUD.showBanner('HALF TIME', 'YOU ' + M.score.YOU + ' - ' + M.score.CPU + ' CPU', 'info', 3800);
+          SG.HUD.showBanner('HALF TIME', SG.Teams.clubFor('YOU').short + ' ' + M.score.YOU + ' - ' + M.score.CPU + ' ' + SG.Teams.clubFor('CPU').short, 'info', 3800);
           SG.Commentary.say('halftime');
         } else if (M.minute >= 90) {
           fullTime();
@@ -773,18 +791,19 @@ SG.Match = (function () {
     SG.Commentary.say('fulltime');
     var s = M.stats;
     var total = s.YOU.poss + s.CPU.poss || 1;
-    var verdict = M.score.YOU > M.score.CPU ? 'Kemenangan untuk YOU! Kerja tim yang luar biasa!' :
-      (M.score.YOU < M.score.CPU ? 'CPU membawa pulang kemenangan kali ini. Ayo balas di laga berikutnya!' : 'Berakhir imbang — kedua tim sama kuat!');
+    var youName = SG.Teams.clubFor('YOU').name, cpuName = SG.Teams.clubFor('CPU').name;
+    var verdict = M.score.YOU > M.score.CPU ? 'Victory for ' + youName + '! A superb team performance!' :
+      (M.score.YOU < M.score.CPU ? cpuName + ' take the win this time. Run it back in the rematch!' : 'It ends all square — honours even!');
     SG.HUD.showFulltime(M.score, verdict, [
-      ['Tembakan', s.YOU.shots, s.CPU.shots],
-      ['Tepat sasaran', s.YOU.onTarget, s.CPU.onTarget],
-      ['Penguasaan bola', Math.round(s.YOU.poss / total * 100) + '%', Math.round(s.CPU.poss / total * 100) + '%'],
-      ['Sepak pojok', s.YOU.corners, s.CPU.corners],
-      ['Offside', s.YOU.offsides, s.CPU.offsides],
-      ['Pelanggaran', s.YOU.fouls, s.CPU.fouls],
-      ['Kartu kuning', s.YOU.yellows, s.CPU.yellows],
-      ['Kartu merah', s.YOU.reds, s.CPU.reds],
-      ['Pergantian terpakai', M.subsUsed.YOU, M.subsUsed.CPU]
+      ['Shots', s.YOU.shots, s.CPU.shots],
+      ['On target', s.YOU.onTarget, s.CPU.onTarget],
+      ['Possession', Math.round(s.YOU.poss / total * 100) + '%', Math.round(s.CPU.poss / total * 100) + '%'],
+      ['Corners', s.YOU.corners, s.CPU.corners],
+      ['Offsides', s.YOU.offsides, s.CPU.offsides],
+      ['Fouls', s.YOU.fouls, s.CPU.fouls],
+      ['Yellow cards', s.YOU.yellows, s.CPU.yellows],
+      ['Red cards', s.YOU.reds, s.CPU.reds],
+      ['Substitutions used', M.subsUsed.YOU, M.subsUsed.CPU]
     ]);
   }
 
@@ -856,7 +875,7 @@ SG.Match = (function () {
       M.ball.place(34.7, 0.4);
       M.owner = null;
       SG.HUD.updateScorebug(M.score, clockStr(), M.half);
-      SG.HUD.showBanner('GOOOOL!', scorer.name + ' — YOU 2 - 1 CPU', 'goal', 100000);
+      SG.HUD.showBanner('GOOOAL!', scorer.name + ' — ' + SG.Teams.clubFor('YOU').short + ' 2 - 1 ' + SG.Teams.clubFor('CPU').short, 'goal', 100000);
       SG.Commentary.say('goal', { name: scorer.name });
       SG.Pitch.erupt();
       SG.Pitch.confettiBurst(30, 0);
@@ -879,6 +898,7 @@ SG.Match = (function () {
   shoot = function (p, aimZ, power01) { M.lastShooter = p; _shoot(p, aimZ, power01); };
 
   M.init = init; M.startMatch = startMatch; M.update = update; M.demo = demo;
+  M.applyKits = applyKits;
   M.openSubs = openSubs; M.doSub = doSub;
   M.attackDir = attackDir; M.teamPlayers = teamPlayers; M.dist = dist; M.distToBall = distToBall;
   M.clockStr = clockStr; M.passBall = passBall; M.shoot = shoot;

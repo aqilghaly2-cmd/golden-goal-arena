@@ -1,65 +1,110 @@
-// players.js — low-poly PS1 footballers built from boxes + an icosahedron head.
-// Procedural run / kick / celebrate animation; also builds referee & linesman.
+// players.js — low-poly PS1 footballers as proper articulated figures:
+// sphere head with hair cap, tapered torso in the club shirt, jointed arms
+// (shoulder + elbow) and legs (hip + knee), boots. Procedural run / kick /
+// celebrate / stumble animation, plus referee & linesman. Kits can be
+// re-applied live (setKit) when the player changes clubs in the menu.
 window.SG = window.SG || {};
 
 SG.Players = (function () {
   var SKIN = [0xf2c79b, 0xc98d5f, 0x8a5a33, 0xf7d7ae];
   var HAIR = [0x1c1410, 0x3a2415, 0x6e4a22, 0x0d0d0d, 0xb8b0a4];
+  var BOOT = 0x17181c;
 
-  function box(w, h, d, color, x, y, z) {
-    var m = new THREE.Mesh(
-      new THREE.BoxGeometry(w, h, d),
-      new THREE.MeshLambertMaterial({ color: color })
-    );
+  function lam(color) { return new THREE.MeshLambertMaterial({ color: color }); }
+
+  function cyl(rt, rb, h, seg, mat, x, y, z) {
+    var m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
     m.position.set(x, y, z);
-    m.castShadow = true;
+    return m;
+  }
+  function sph(r, mat, x, y, z, w, h) {
+    var m = new THREE.Mesh(new THREE.SphereGeometry(r, w || 10, h || 8), mat);
+    m.position.set(x, y, z);
+    return m;
+  }
+  function box(w, h, d, mat, x, y, z) {
+    var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
     return m;
   }
 
-  // kit: { shirt, shorts, socks, skin, hair }
+  // kit: { shirtTex|null, shirtColor, shorts, socks, skin, hair }
   function create(kit) {
     var g = new THREE.Group();
 
-    var legL = new THREE.Group(); legL.position.set(-0.12, 0.98, 0);
-    var legR = new THREE.Group(); legR.position.set(0.12, 0.98, 0);
-    [legL, legR].forEach(function (leg) {
-      leg.add(box(0.15, 0.4, 0.15, kit.shorts, 0, -0.18, 0));       // thigh (shorts)
-      var shin = new THREE.Group(); shin.position.set(0, -0.38, 0);
-      shin.add(box(0.12, 0.42, 0.12, kit.socks, 0, -0.2, 0));        // shin (socks)
-      shin.add(box(0.13, 0.09, 0.27, 0x141414, 0, -0.44, 0.05));     // boot
-      leg.add(shin);
-      leg.userData.shin = shin;
-      g.add(leg);
-    });
+    // --- materials (kept so setKit can re-skin the figure) ---
+    var matTorso = new THREE.MeshLambertMaterial({ map: kit.shirtTex || null, color: kit.shirtTex ? 0xffffff : kit.shirtColor });
+    var matSleeve = lam(kit.shirtColor);
+    var matShorts = lam(kit.shorts);
+    var matSocks = lam(kit.socks);
+    var matSkin = lam(kit.skin);
+    var matHair = lam(kit.hair);
+    var matBoot = lam(BOOT);
 
-    var torso = box(0.54, 0.64, 0.27, kit.shirt, 0, 1.3, 0);
-    g.add(torso);
-    g.add(box(0.56, 0.1, 0.29, kit.shorts, 0, 0.99, 0));             // shorts band
+    // --- legs: hip pivot -> thigh (shorts) -> knee pivot -> shin (socks) + boot ---
+    function makeLeg(side) {
+      var hip = new THREE.Group(); hip.position.set(0.11 * side, 0.96, 0);
+      hip.add(cyl(0.088, 0.06, 0.44, 7, matShorts, 0, -0.21, 0));       // thigh
+      var knee = new THREE.Group(); knee.position.set(0, -0.44, 0);
+      knee.add(cyl(0.05, 0.038, 0.42, 7, matSocks, 0, -0.2, 0));         // shin
+      knee.add(box(0.115, 0.08, 0.27, matBoot, 0, -0.455, 0.055));      // boot
+      hip.add(knee);
+      g.add(hip);
+      return { hip: hip, knee: knee };
+    }
+    var legL = makeLeg(-1), legR = makeLeg(1);
 
-    var armL = new THREE.Group(); armL.position.set(-0.34, 1.56, 0);
-    var armR = new THREE.Group(); armR.position.set(0.34, 1.56, 0);
-    [armL, armR].forEach(function (arm) {
-      arm.add(box(0.12, 0.56, 0.12, kit.shirt, 0, -0.26, 0));
-      arm.add(box(0.11, 0.12, 0.11, kit.skin, 0, -0.58, 0));
-      g.add(arm);
-    });
+    // --- pelvis + torso + shoulders ---
+    g.add(cyl(0.185, 0.16, 0.26, 9, matShorts, 0, 1.04, 0));            // shorts/pelvis
+    g.add(cyl(0.205, 0.15, 0.58, 10, matTorso, 0, 1.44, 0));            // torso (club shirt)
+    var shoulders = sph(0.205, matTorso, 0, 1.7, 0, 10, 8);             // shoulder yoke
+    shoulders.scale.set(1.18, 0.52, 0.82);
+    g.add(shoulders);
+    g.add(cyl(0.05, 0.055, 0.09, 7, matSkin, 0, 1.78, 0));               // neck
 
-    var head = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.17, 0),
-      new THREE.MeshLambertMaterial({ color: kit.skin, flatShading: true })
-    );
-    head.position.set(0, 1.8, 0); head.castShadow = true; g.add(head);
-    g.add(box(0.3, 0.09, 0.3, kit.hair, 0, 1.93, -0.01));            // hair cap
+    // --- arms: shoulder pivot -> upper arm (sleeve) -> elbow pivot -> forearm + hand ---
+    function makeArm(side) {
+      var sh = new THREE.Group(); sh.position.set(0.28 * side, 1.66, 0);
+      sh.add(cyl(0.056, 0.047, 0.3, 7, matSleeve, 0, -0.14, 0));        // upper arm
+      var el = new THREE.Group(); el.position.set(0, -0.3, 0);
+      el.add(cyl(0.042, 0.035, 0.27, 7, matSkin, 0, -0.13, 0));         // forearm
+      el.add(sph(0.052, matSkin, 0, -0.3, 0, 7, 6));                    // hand
+      sh.add(el);
+      g.add(sh);
+      return { sh: sh, el: el };
+    }
+    var armL = makeArm(-1), armR = makeArm(1);
 
-    return {
-      group: g, legL: legL, legR: legR, armL: armL, armR: armR,
+    // --- head: sphere + hair cap ---
+    var headG = new THREE.Group(); headG.position.set(0, 1.88, 0);
+    headG.add(sph(0.16, matSkin, 0, 0.02, 0, 12, 10));
+    var hair = sph(0.166, matHair, 0, 0.085, -0.014, 12, 10);
+    hair.scale.set(1, 0.74, 1);
+    headG.add(hair);
+    g.add(headG);
+
+    g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+
+    var P = {
+      group: g,
+      legL: legL.hip, legR: legR.hip, shinL: legL.knee, shinR: legR.knee,
+      armL: armL.sh, armR: armR.sh, foreL: armL.el, foreR: armR.el,
       phase: Math.random() * 6, kickT: 0, celebrateT: 0, stumbleT: 0,
+      setKit: function (k) {
+        matTorso.map = k.shirtTex || null;
+        matTorso.color.set(k.shirtTex ? 0xffffff : k.shirtColor);
+        matTorso.needsUpdate = true;
+        matSleeve.color.set(k.shirtColor);
+        matShorts.color.set(k.shorts);
+        matSocks.color.set(k.socks);
+      },
       update: function (dt, speedNorm) {
         var s = speedNorm || 0;
         if (this.celebrateT > 0) {
           this.celebrateT -= dt;
           this.group.position.y = Math.abs(Math.sin(this.celebrateT * 10)) * 0.35;
           this.armL.rotation.z = 2.6; this.armR.rotation.z = -2.6;
+          this.foreL.rotation.x = -0.5; this.foreR.rotation.x = -0.5;
           this.legL.rotation.x = 0.2; this.legR.rotation.x = -0.2;
           return;
         }
@@ -69,19 +114,23 @@ SG.Players = (function () {
           this.phase += dt * (7 + s * 9);
           var sw = Math.sin(this.phase) * 0.8 * Math.min(1, s + 0.25);
           this.legL.rotation.x = sw; this.legR.rotation.x = -sw;
-          this.legL.userData.shin.rotation.x = Math.max(0, -sw) * 0.9;
-          this.legR.userData.shin.rotation.x = Math.max(0, sw) * 0.9;
+          this.shinL.rotation.x = Math.max(0, -sw) * 0.9;
+          this.shinR.rotation.x = Math.max(0, sw) * 0.9;
           this.armL.rotation.x = -sw * 0.7; this.armR.rotation.x = sw * 0.7;
+          this.foreL.rotation.x = -0.35 - Math.max(0, sw) * 0.3;
+          this.foreR.rotation.x = -0.35 - Math.max(0, -sw) * 0.3;
           this.group.position.y = Math.abs(Math.cos(this.phase)) * 0.05 * s;
         } else {
           this.legL.rotation.x *= 0.8; this.legR.rotation.x *= 0.8;
           this.armL.rotation.x *= 0.8; this.armR.rotation.x *= 0.8;
+          this.foreL.rotation.x += (-0.3 - this.foreL.rotation.x) * 0.2;
+          this.foreR.rotation.x += (-0.3 - this.foreR.rotation.x) * 0.2;
         }
         if (this.kickT > 0) {
           this.kickT -= dt * 5;
           var k = Math.sin(Math.max(0, this.kickT) * Math.PI);
           this.legR.rotation.x = -k * 1.5;
-          this.legR.userData.shin.rotation.x = k * 0.6;
+          this.shinR.rotation.x = k * 0.6;
         }
         if (this.stumbleT > 0) {
           this.stumbleT -= dt;
@@ -92,24 +141,38 @@ SG.Players = (function () {
       celebrate: function (t) { this.celebrateT = t || 3; },
       stumble: function () { this.stumbleT = 0.5; }
     };
+    return P;
   }
 
   function kitFor(team, isGK, seed) {
     var skin = SKIN[seed % SKIN.length], hair = HAIR[(seed * 3 + 1) % HAIR.length];
-    if (isGK) return { shirt: team === 'YOU' ? 0xf7c948 : 0xff7f2a, shorts: 0x14181f, socks: 0xf2f2f2, skin: skin, hair: hair };
-    if (team === 'YOU') return { shirt: 0x1256c9, shorts: 0xf2f2f2, socks: 0x1256c9, skin: skin, hair: hair };
-    return { shirt: 0xc9232e, shorts: 0x14181f, socks: 0xc9232e, skin: skin, hair: hair };
+    if (isGK) {
+      return {
+        shirtTex: null, shirtColor: team === 'YOU' ? 0xf7c948 : 0xff7f2a,
+        shorts: 0x14181f, socks: 0xf2f2f2, skin: skin, hair: hair
+      };
+    }
+    var clubDef = SG.Teams.clubFor(team);
+    return {
+      shirtTex: SG.Teams.shirtTexture(clubDef),
+      shirtColor: parseInt(clubDef.sleeve.slice(1), 16),
+      shorts: clubDef.shorts, socks: clubDef.socks,
+      skin: skin, hair: hair
+    };
+  }
+
+  function officialKit(seed) {
+    return { shirtTex: null, shirtColor: 0x23262e, shorts: 0x14161c, socks: 0x23262e, skin: SKIN[seed % SKIN.length], hair: HAIR[seed % HAIR.length] };
   }
 
   function createReferee() {
-    var p = create({ shirt: 0x181818, shorts: 0x181818, socks: 0x181818, skin: SKIN[1], hair: HAIR[0] });
-    return p;
+    return create(officialKit(1));
   }
 
   function createLinesman() {
-    var p = create({ shirt: 0x181818, shorts: 0x181818, socks: 0x181818, skin: SKIN[2], hair: HAIR[3] });
-    var flag = box(0.05, 0.34, 0.24, 0xffd21f, 0, -0.62, 0.14);
-    p.armR.add(flag);
+    var p = create(officialKit(2));
+    var flag = box(0.05, 0.34, 0.24, lam(0xffd21f), 0, -0.3, 0.12);
+    p.foreR.add(flag);
     p.raiseFlag = function () { p.armR.rotation.z = -2.7; };
     p.lowerFlag = function () { p.armR.rotation.z = -0.12; };
     return p;

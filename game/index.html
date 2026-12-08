@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -80,6 +80,20 @@
   .plist li .card-y { color:#ffe93d; font-weight:bold; }
   #btn-subs-open { position:fixed; right:14px; top:14px; z-index:20; margin-top:0; font-size:13px; padding:8px 16px; }
 
+  /* ---------- Team select ---------- */
+  .ts-label { font-size:12px; font-weight:bold; letter-spacing:2px; color:#ffb400; margin:16px 0 8px; }
+  #club-grid { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; }
+  .club-btn { background:#182540; border:2px solid #26334d; color:#e8eef7; cursor:pointer; padding:8px 4px 6px;
+    display:flex; flex-direction:column; align-items:center; gap:5px; font-family:inherit; }
+  .club-btn img { width:40px; height:40px; }
+  .club-btn span { font-size:10.5px; font-weight:bold; line-height:1.15; text-align:center; }
+  .club-btn:hover { border-color:#ffb400; }
+  .club-btn.sel { border-color:#ffd21f; background:#3a2f00; color:#ffd21f; }
+  .ts-cpu { display:flex; align-items:center; gap:10px; margin-top:12px; font-size:14px; color:#c6d3e6; }
+  .ts-cpu img { width:34px; height:34px; }
+  .ts-cpu b { color:#fff; }
+  .btn.small { font-size:12px; padding:6px 14px; margin-top:0; }
+
   #hint { position:fixed; left:14px; bottom:14px; z-index:15; color:rgba(255,255,255,.75); font-size:12px; text-shadow:0 1px 3px #000; }
   #errlog, #fps { display:none; }
 </style>
@@ -88,52 +102,55 @@
 <div id="game"></div>
 
 <div id="scorebug">
-  <div class="team you">YOU</div><div class="sc" id="sb-score">0 - 0</div><div class="team cpu">CPU</div>
+  <div class="team you" id="sb-team-you">RMA</div><div class="sc" id="sb-score">0 - 0</div><div class="team cpu" id="sb-team-cpu">BAR</div>
   <div class="clk" id="sb-clock">00:00</div><div class="half" id="sb-half">1ST</div>
 </div>
-<button class="btn" id="btn-subs-open">⇄ GANTI PEMAIN (B)</button>
+<button class="btn" id="btn-subs-open">⇄ SUBSTITUTIONS (B)</button>
 
 <div id="stam-wrap">STAMINA<div id="stam-track"><div id="stam-fill"></div></div></div>
-<div id="pow-wrap">POWER TEMBAKAN<div id="pow-track"><div id="pow-fill"></div></div></div>
+<div id="pow-wrap">SHOT POWER<div id="pow-track"><div id="pow-fill"></div></div></div>
 
 <div id="banner"><div id="banner-title">GOAL!</div><div id="banner-sub"></div></div>
 
-<div id="feed-wrap"><div id="feed-head">🎙 KOMENTAR LANGSUNG</div><ul id="feed"></ul></div>
-<div id="hint">Gerak: WASD / Panah &nbsp;•&nbsp; Oper: J &nbsp;•&nbsp; Terobosan: K &nbsp;•&nbsp; Tembak (tahan): L &nbsp;•&nbsp; Tekel: I &nbsp;•&nbsp; Sprint: SHIFT &nbsp;•&nbsp; Ganti pemain aktif: Q</div>
+<div id="feed-wrap"><div id="feed-head">🎙 LIVE COMMENTARY</div><ul id="feed"></ul></div>
+<div id="hint">Move: WASD / Arrows &nbsp;•&nbsp; Pass: J &nbsp;•&nbsp; Through ball: K &nbsp;•&nbsp; Shoot (hold): L &nbsp;•&nbsp; Tackle: I &nbsp;•&nbsp; Sprint: SHIFT &nbsp;•&nbsp; Switch player: Q &nbsp;•&nbsp; Subs: B</div>
 
 <div class="overlay" id="menu">
   <div class="panel">
     <h1>GOLDEN GOAL ARENA 3D</h1>
-    <p>Sepak bola gaya <b>PES</b> dengan grafis retro <b>PS1</b> — low-poly, kamera siaran TV, komentator langsung berbahasa Indonesia. Kendalikan tim biru (YOU) melawan CPU merah dalam laga 7 lawan 7, dua babak.</p>
+    <p><b>PES</b>-style football with retro <b>PS1</b> graphics — low-poly 3D, a TV broadcast camera and live English commentary. Pick a world-famous club below and take them into a 7-a-side match over two halves. The CPU manages the other dugout.</p>
+    <div class="ts-label">CHOOSE YOUR CLUB</div>
+    <div id="club-grid"></div>
+    <div class="ts-cpu">CPU: <img id="cpu-badge" alt="CPU club"> <b id="cpu-name"></b> <button class="btn ghost small" id="btn-reroll" type="button">↻ RANDOM CPU</button></div>
     <div class="keys">
-      <div><b>WASD / ←↑↓→</b> Gerak &nbsp; <b>SHIFT</b> Sprint (stamina terkuras)</div>
-      <div><b>J</b> Oper bola &nbsp; <b>K</b> Operan terobosan &nbsp; <b>L (tahan)</b> Tembak berdaya</div>
-      <div><b>I</b> Tekel &nbsp; <b>Q</b> Ganti pemain aktif &nbsp; <b>B</b> Menu pergantian pemain</div>
+      <div><b>WASD / ←↑↓→</b> Move &nbsp; <b>SHIFT</b> Sprint (drains stamina)</div>
+      <div><b>J</b> Pass &nbsp; <b>K</b> Through ball &nbsp; <b>L (hold)</b> Charged shot</div>
+      <div><b>I</b> Tackle &nbsp; <b>Q</b> Switch player &nbsp; <b>B</b> Substitutions menu</div>
     </div>
-    <p>Hati-hati tekel dari belakang — wasit bisa mengeluarkan <b style="color:#ffe93d">kartu kuning</b> dan <b style="color:#ff5347">kartu merah</b>! Perhatikan juga jebakan offside, sepak pojok, dan lemparan ke dalam.</p>
+    <p>Beware the tackle from behind — the referee will reach for a <b style="color:#ffe93d">yellow card</b> or a <b style="color:#ff5347">red card</b>! Mind the offside trap, corners and throw-ins too.</p>
     <button class="btn" id="btn-start">▶ KICK-OFF!</button>
   </div>
 </div>
 
 <div class="overlay" id="subs" style="display:none">
   <div class="panel">
-    <h2>PERGANTIAN PEMAIN</h2>
-    <p id="subs-info">Klik pemain di lapangan, lalu klik pemain cadangan untuk menggantikannya.</p>
+    <h2>SUBSTITUTIONS</h2>
+    <p id="subs-info">Click a player on the pitch, then click a substitute to bring him on.</p>
     <div class="cols">
-      <div class="col"><h3>DI LAPANGAN</h3><ul class="plist" id="subs-field"></ul></div>
-      <div class="col"><h3>CADANGAN</h3><ul class="plist" id="subs-bench"></ul></div>
+      <div class="col"><h3>ON THE PITCH</h3><ul class="plist" id="subs-field"></ul></div>
+      <div class="col"><h3>BENCH</h3><ul class="plist" id="subs-bench"></ul></div>
     </div>
-    <button class="btn ghost" id="btn-subs-close">KEMBALI KE LAPANGAN</button>
+    <button class="btn ghost" id="btn-subs-close">BACK TO THE MATCH</button>
   </div>
 </div>
 
 <div class="overlay" id="fulltime" style="display:none">
   <div class="panel">
     <h2 style="text-align:center">FULL TIME</h2>
-    <div class="ft-score">YOU <span id="ft-score">0 - 0</span> CPU</div>
+    <div class="ft-score"><span id="ft-you">RMA</span> <span id="ft-score">0 - 0</span> <span id="ft-cpu">BAR</span></div>
     <p id="ft-verdict" style="text-align:center"></p>
-    <table class="stats"><thead><tr><th>STATISTIK</th><th>YOU</th><th>CPU</th></tr></thead><tbody id="ft-body"></tbody></table>
-    <div style="text-align:center"><button class="btn" id="btn-again">↻ MAIN LAGI</button></div>
+    <table class="stats"><thead><tr><th>MATCH STATS</th><th id="fth-you">RMA</th><th id="fth-cpu">BAR</th></tr></thead><tbody id="ft-body"></tbody></table>
+    <div style="text-align:center"><button class="btn" id="btn-again">↻ PLAY AGAIN</button></div>
   </div>
 </div>
 
@@ -147,6 +164,7 @@
 <script src="src/audio.js"></script>
 <script src="src/commentary.js"></script>
 <script src="src/pitch.js"></script>
+<script src="src/teams.js"></script>
 <script src="src/players.js"></script>
 <script src="src/ball.js"></script>
 <script src="src/ai.js"></script>

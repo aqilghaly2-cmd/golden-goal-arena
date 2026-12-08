@@ -11,21 +11,32 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.getElementById('game').appendChild(renderer.domElement);
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x87b5e0);
-    scene.fog = new THREE.Fog(0x87b5e0, 95, 175);
+    // gradient sky: deep blue up top melting into a bright horizon glow
+    var skyC = document.createElement('canvas'); skyC.width = 4; skyC.height = 512;
+    var sg = skyC.getContext('2d');
+    var grad = sg.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, '#2e6cb5');
+    grad.addColorStop(0.45, '#6fa8dc');
+    grad.addColorStop(0.78, '#a9cfee');
+    grad.addColorStop(1, '#dcefff');
+    sg.fillStyle = grad; sg.fillRect(0, 0, 4, 512);
+    scene.background = new THREE.CanvasTexture(skyC);
+    scene.fog = new THREE.Fog(0xb9d9f2, 100, 190);
 
     camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 400);
     camera.position.set(0, 26, 38);
 
-    var hemi = new THREE.HemisphereLight(0xd6ecff, 0x2c7a33, 0.8);
+    var hemi = new THREE.HemisphereLight(0xd6ecff, 0x2c7a33, 0.78);
     scene.add(hemi);
-    var sun = new THREE.DirectionalLight(0xfff2d8, 0.95);
+    var sun = new THREE.DirectionalLight(0xfff2d8, 0.92);
     sun.position.set(28, 42, 18);
     sun.castShadow = true;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.03;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.left = -52; sun.shadow.camera.right = 52;
     sun.shadow.camera.top = 42; sun.shadow.camera.bottom = -42;
@@ -35,6 +46,20 @@
     SG.Pitch.build(scene);
     SG.HUD.init();
     SG.Match.init(scene);
+
+    // team select: picking a club re-skins both teams and the scorebug
+    var ts = SG.Teams.mountSelect(
+      document.getElementById('club-grid'),
+      document.getElementById('cpu-badge'),
+      document.getElementById('cpu-name'),
+      function () { SG.Match.applyKits(); }
+    );
+    document.getElementById('btn-reroll').addEventListener('click', function () {
+      SG.Audio.init(); SG.Audio.uiClick();
+      SG.Teams.rerollCPU();
+      ts.refresh();
+      SG.Match.applyKits();
+    });
 
     document.getElementById('btn-start').addEventListener('click', function () {
       SG.Audio.init(); SG.Audio.uiClick(); SG.Match.startMatch();

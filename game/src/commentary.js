@@ -1,62 +1,69 @@
-// commentary.js — Indonesian live commentary lines (PES-style), picked at random
-// per event and pushed into the HUD feed.
+// commentary.js — English live commentary lines (PES-style), picked at
+// random per event and pushed into the HUD feed.
 window.SG = window.SG || {};
 
 SG.Commentary = (function () {
   var LINES = {
     kickoff: [
-      'Kick-off! Pertandingan dimulai, kedua tim langsung bermain terbuka!',
-      'Peluit dibunyikan, babak ini resmi berjalan!',
-      'Bola pertama digulirkan — kita saksikan laga seru hari ini!'
+      'Kick-off! We are under way — and both sides are straight onto the front foot!',
+      'The whistle blows, and this one is up and running!',
+      'Here we go! A mouth-watering clash in store today!',
+      'We are under way again — everything still to play for!'
     ],
     goal: [
-      'GOOOOL! {name} melepaskan tembakan yang tak terbendung!',
-      'MASUK! {name} mencatatkan namanya di papan skor!',
-      'GOOOL SPEKTAKULER dari {name}! Stadion bergemuruh!',
-      '{name} menyambar peluang itu — GOL untuk timnya!'
+      'GOOOAL! {name} buries it — unstoppable!',
+      'IT\'S IN! {name} writes his name on the scoresheet!',
+      'A SPECTACULAR GOAL from {name}! The stadium erupts!',
+      '{name} pounces on it — GOAL! What a finish!',
+      'CLINICAL! {name} slots it home and wheels away in celebration!'
     ],
     chance: [
-      '{name} menusuk ke depan, ini berbahaya!',
-      'Serangan balik cepat, {name} membawa bola!',
-      '{name} mencari ruang di kotak penalti lawan...'
+      '{name} drives forward — this is dangerous!',
+      'A lightning counter-attack, {name} carries it!',
+      '{name} is looking for space in the box...',
+      '{name} lines it up — can he make it count?'
     ],
     miss: [
-      'Tendangannya masih melebar! Sayang sekali!',
-      'Meleset tipis di sisi gawang! Penonton menahan napas!',
-      'Bola melambung di atas mistar — peluang terbuang!'
+      'It flashes wide! So close!',
+      'Just past the post! The crowd holds its breath!',
+      'Over the bar — a real let-off there!',
+      'He drags it wide — what a waste of a chance!'
     ],
     save: [
-      'DITEPIS! Penyelamatan gemilang dari sang kiper!',
-      'Kiper membaca arah bola dengan sempurna!',
-      'Refleks luar biasa! Bola berhasil diamankan kiper!'
+      'TIPPED AWAY! A magnificent save from the keeper!',
+      'The keeper reads it all the way — safely gathered!',
+      'What reflexes! Somehow he keeps that out!',
+      'STRONG HANDS! The keeper denies him at full stretch!'
     ],
     foul: [
-      'Pelanggaran! {name} menjatuhkan lawannya.',
-      'Tekel yang terlalu keras dari {name} — wasit meniup peluit!',
-      '{name} terlambat menekel, itu pelanggaran!'
+      'A foul! {name} brings his man down.',
+      'That is a heavy challenge from {name} — the whistle goes!',
+      '{name} is late into the tackle — that is a free kick all day long!'
     ],
     yellow: [
-      'Kartu kuning untuk {name}! Wasit tidak main-main kali ini.',
-      '{name} masuk buku catatan wasit — kartu kuning!'
+      'A yellow card for {name}! The referee is having none of it.',
+      '{name} goes into the book — yellow card!',
+      'The referee reaches for his pocket... yellow for {name}.'
     ],
     red: [
-      'KARTU MERAH! {name} harus meninggalkan lapangan!',
-      'DiUSIR! {name} menerima kartu merah — timnya bermain dengan satu pemain lebih sedikit!'
+      'RED CARD! {name} is off — he has to go!',
+      'SENT OFF! {name} sees red — his team are down to six!',
+      'It is a straight red for {name}! Absolute drama here!'
     ],
     offside: [
-      'Offside! {name} terjebak perangkap offside!',
-      'Bendera terangkat — {name} berada di posisi offside!',
-      'Terlalu cepat berlari, {name} dinyatakan offside!'
+      'Offside! {name} is caught by the offside trap!',
+      'The flag is up — {name} had strayed offside!',
+      'He went a fraction too early — {name} is offside!'
     ],
-    throwin: ['Lemparan ke dalam untuk {team}.', 'Bola keluar lapangan — lemparan ke dalam {team}.'],
-    corner: ['Sepak pojok untuk {team}! Kesempatan dari bola mati!', '{team} mendapatkan tendangan sudut!'],
-    goalkick: ['Tendangan gawang. Kiper akan memulai lagi permainan.', 'Bola keluar — tendangan gawang untuk {team}.'],
-    sub: ['Pergantian pemain: {out} keluar, {in} masuk. Darah segar di lapangan!', '{in} masuk menggantikan {out}.'],
-    halftime: ['Turun minum! Babak pertama berakhir.', 'Istirahat babak pertama — kedua tim ke ruang ganti.'],
-    fulltime: ['Peluit panjang! Pertandingan berakhir!', 'Selesai! Laga yang luar biasa hari ini!'],
-    tackle: ['Tekel bersih! Bola berhasil direbut!', 'Duel keras di lini tengah!'],
-    pass: ['Umpan terobosan yang manis!', 'Bola dialirkan dengan sabar dari kaki ke kaki.'],
-    post: ['MEMBENTUR TIANG! Sedikit lagi jadi gol!', 'Tiang gawang menyelamatkan sang kiper!']
+    throwin: ['Throw-in for {team}.', 'Out of play — a throw-in to {team}.'],
+    corner: ['A corner for {team}! A big chance from the set piece!', '{team} swing in a corner — danger here!'],
+    goalkick: ['Goal kick. The keeper will restart play.', 'It is out — a goal kick for {team}.'],
+    sub: ['A change: {out} makes way, {in} comes on. Fresh legs!', '{in} replaces {out} — a tactical switch.'],
+    halftime: ['Half time! The first half comes to a close.', 'The whistle goes for the break — time to regroup.'],
+    fulltime: ['The final whistle! It is all over!', 'Full time! What a match we have witnessed today!'],
+    tackle: ['A crunching tackle! The ball is won cleanly!', 'A fierce duel in midfield!'],
+    pass: ['A sweet through ball!', 'They work it patiently from foot to foot.'],
+    post: ['OFF THE POST! Inches away from a goal!', 'The woodwork saves the keeper!']
   };
 
   function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
