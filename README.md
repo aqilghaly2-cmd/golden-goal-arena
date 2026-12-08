@@ -19,6 +19,9 @@ and erupt on every goal — with a living synthesized crowd roar to match.
 Under the retro look sits a full match engine: fouls with yellow and red cards,
 offsides flagged by the linesman, throw-ins, corners, goal kicks, substitutions
 from the bench — and a full-time screen with the result and match stats.
+The pitch is realistic turf with subtle mowing bands and wear patches, the
+ball is a real football's size against the players, and LED-style sponsor
+boards with fictional brands ring the ground, cycling mid-match.
 
 ## How to play
 

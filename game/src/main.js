@@ -19,20 +19,21 @@
     var skyC = document.createElement('canvas'); skyC.width = 4; skyC.height = 512;
     var sg = skyC.getContext('2d');
     var grad = sg.createLinearGradient(0, 0, 0, 512);
-    grad.addColorStop(0, '#2e6cb5');
-    grad.addColorStop(0.45, '#6fa8dc');
-    grad.addColorStop(0.78, '#a9cfee');
-    grad.addColorStop(1, '#dcefff');
+    grad.addColorStop(0, '#2b62a8');
+    grad.addColorStop(0.45, '#6ba3d8');
+    grad.addColorStop(0.78, '#a5ccec');
+    grad.addColorStop(1, '#d8ecff');
     sg.fillStyle = grad; sg.fillRect(0, 0, 4, 512);
     scene.background = new THREE.CanvasTexture(skyC);
-    scene.fog = new THREE.Fog(0xb9d9f2, 100, 190);
+    scene.fog = new THREE.Fog(0xa9cbe8, 110, 200);
 
     camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 400);
     camera.position.set(0, 26, 38);
 
-    var hemi = new THREE.HemisphereLight(0xd6ecff, 0x2c7a33, 0.78);
+    // ground bounce kept muted and desaturated so the turf never glows green
+    var hemi = new THREE.HemisphereLight(0xcfe4f7, 0x39512e, 0.72);
     scene.add(hemi);
-    var sun = new THREE.DirectionalLight(0xfff2d8, 0.92);
+    var sun = new THREE.DirectionalLight(0xfff1d6, 0.9);
     sun.position.set(28, 42, 18);
     sun.castShadow = true;
     sun.shadow.bias = -0.0004;

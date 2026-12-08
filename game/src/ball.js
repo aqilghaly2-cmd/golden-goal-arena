@@ -2,24 +2,28 @@
 window.SG = window.SG || {};
 
 SG.Ball = (function () {
-  var R = 0.35;
+  // Real proportion: a football is ~22 cm across against a ~175 cm player,
+  // i.e. a diameter of ~1/8 of player height. Our footballers stand ~2.05
+  // units tall, so R = 0.13 (diameter 0.26). All match interaction ranges
+  // (capture, keeper reach, goal-mouth) are absolute distances and stay valid.
+  var R = 0.13;
 
   function ballTexture() {
     var c = document.createElement('canvas'); c.width = 256; c.height = 128;
     var g = c.getContext('2d');
     // subtle vertical shading on the leather so the ball never reads flat
     var base = g.createLinearGradient(0, 0, 0, 128);
-    base.addColorStop(0, '#ffffff'); base.addColorStop(0.55, '#f2f2ee'); base.addColorStop(1, '#d9d9d2');
+    base.addColorStop(0, '#ffffff'); base.addColorStop(0.55, '#f4f4f0'); base.addColorStop(1, '#d8d8d0');
     g.fillStyle = base; g.fillRect(0, 0, 256, 128);
-    // panel seams
-    g.strokeStyle = 'rgba(90,95,105,0.35)'; g.lineWidth = 1.4;
+    // panel seams — drawn stronger so the small ball still reads at distance
+    g.strokeStyle = 'rgba(52,56,64,0.55)'; g.lineWidth = 1.6;
     for (var sx = 0; sx <= 256; sx += 32) { g.beginPath(); g.moveTo(sx, 0); g.lineTo(sx, 128); g.stroke(); }
     for (var sy = 0; sy <= 128; sy += 32) { g.beginPath(); g.moveTo(0, sy); g.lineTo(256, sy); g.stroke(); }
-    // pentagons with a radial shade (lit centre, dark rim)
+    // pentagons with a radial shade (lit centre, near-black rim for contrast)
     var spots = [[24, 28], [88, 76], [152, 22], [216, 70], [56, 112], [120, 44], [184, 108], [248, 20], [8, 84], [152, 84]];
     spots.forEach(function (s) {
       var pg = g.createRadialGradient(s[0] - 2, s[1] - 2, 1, s[0], s[1], 13);
-      pg.addColorStop(0, '#3a3f47'); pg.addColorStop(1, '#101216');
+      pg.addColorStop(0, '#2b3038'); pg.addColorStop(1, '#05070a');
       g.fillStyle = pg;
       g.beginPath();
       for (var i = 0; i < 5; i++) {
@@ -36,7 +40,7 @@ SG.Ball = (function () {
 
   function create(scene) {
     var mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(R, 16, 12),
+      new THREE.SphereGeometry(R, 18, 12),
       new THREE.MeshLambertMaterial({ map: ballTexture() })
     );
     mesh.castShadow = true;
